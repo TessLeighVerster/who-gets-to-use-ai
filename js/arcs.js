@@ -72,13 +72,24 @@ export function createArcs({ world, contact, contactBase, contactSpare, isPhone,
     if (!pointerFine) return; if (hovered === dc) return; hovered = dc || null;
     for (const a of arcs){ const on = hovered && a.dc === hovered; const dim = hovered && !on; a.mat.linewidth = a.width*(on ? 1.35 : 1); a.omat.linewidth = a.mat.linewidth + OUTLINE_PX*2; a.oOpacity = on ? 0.9 : OUTLINE_OPACITY; a.baseOpacity = dim ? 0.5 : 1; if (a.label) a.label.classList.toggle("dim", !!dim); }
   }
+  /* labels whose arcs end close together would print on top of each other: place them in a fixed order and push each one
+     below any already-placed label it would touch */
+  const placed = [];
+  function placeLabel(a, s){
+    if (!a.lw){ a.lw = a.label.offsetWidth; a.lh = a.label.offsetHeight; }
+    let y = s.y + 10; const x0 = s.x - a.lw/2, x1 = s.x + a.lw/2;
+    for (let again = true, n = 0; again && n < 16; n++){ again = false; for (const q of placed) if (x0 < q.x1 + 4 && x1 > q.x0 - 4 && y < q.y1 + 3 && y + a.lh > q.y0 - 3){ y = q.y1 + 3.5; again = true; } }
+    placed.push({ x0, x1, y0: y, y1: y + a.lh });
+    a.label.style.transform = `translate(${Math.round(s.x)}px, ${Math.round(y)}px) translate(-50%, 0)`;
+  }
   function step(now){
+    placed.length = 0;
     const t = now/1000, frozen = reduceMotion || lowTier();
     for (const a of arcs){
       const k = Math.min(1, (now - a.t0)/DRAW_MS), cnt = Math.max(1, Math.round(easeOutCubic(k)*a.n));
       a.geo.instanceCount = cnt; a.ogeo.instanceCount = cnt;
       const op = a.baseOpacity; a.mat.opacity = TUBE_OPACITY*op; a.omat.opacity = a.oOpacity*op; if (a.smat){ a.smat.opacity = SEAM_OPACITY*op; if (!frozen) a.smat.dashOffset = -t*DASH_SPEED; }
-      if (a.label && project){ const s = project(a.to); const shown = k >= 1 && s.visible; a.label.style.opacity = shown ? 1 : 0; if (shown) a.label.style.transform = `translate(${Math.round(s.x)}px, ${Math.round(s.y)}px) translate(-50%, 10px)`; }
+      if (a.label && project){ const s = project(a.to); const shown = k >= 1 && s.visible; a.label.style.opacity = shown ? 1 : 0; if (shown) placeLabel(a, s); }
     }
     if (caption && arcs.length && project){ const s = project(arcs[0].from); const shown = s.visible; caption.style.opacity = shown ? 1 : 0; if (shown) caption.style.transform = `translate(${Math.round(s.x)}px, ${Math.round(s.y)}px) translate(-50%, 18px)`; }
     for (const a of dying){ const f = Math.max(0, 1 - (now - a.dying)/FADE_MS); a.mat.opacity = TUBE_OPACITY*f; a.omat.opacity = a.oOpacity*f; if (a.smat) a.smat.opacity = SEAM_OPACITY*f; }

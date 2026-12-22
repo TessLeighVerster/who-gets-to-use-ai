@@ -14,14 +14,14 @@
 <meta property="og:url" content="https://whogetstobuildwithai.com/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Who gets to build with AI?">
-<meta property="og:image" content="https://whogetstobuildwithai.com/og.png?v=4">
+<meta property="og:image" content="https://whogetstobuildwithai.com/og.png?v=5">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Who gets to build with AI? Building with AI needs power, data, money and somewhere nearby to run it. Most of the world doesn’t have all four. Towers for Norway, South Africa and DR Congo.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Who gets to build with AI?">
 <meta name="twitter:description" content="Building with AI needs power, data, money and somewhere nearby to run it. Most of the world doesn’t have all four. A Lego globe shows who does, country by country.">
-<meta name="twitter:image" content="https://whogetstobuildwithai.com/og.png?v=4">
+<meta name="twitter:image" content="https://whogetstobuildwithai.com/og.png?v=5">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
@@ -31,7 +31,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap">
 <meta name="theme-color" content="#22252d">
-<link rel="stylesheet" href="styles.css?v=20261019c">
+<link rel="stylesheet" href="styles.css?v=20261222a">
 </head>
 <body class="intro noticker">
 <canvas id="scene"></canvas>
@@ -152,22 +152,17 @@
       </defs>
       <rect width="720" height="850" fill="#2b5cf6"/><rect width="720" height="850" fill="url(#iaDots)"/>
       <g font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Roboto,Helvetica,Arial,sans-serif" font-size="12.5" font-weight="600" letter-spacing="2.2" fill="#0b0b0d">
-        <rect x="124" y="118" width="92" height="22" rx="3" fill="#f6cf6f"/><text x="170" y="134" text-anchor="middle">NORWAY</text>
-        <rect x="120" y="152" width="30" height="18" rx="3" fill="#f0ece2"/><rect x="190" y="152" width="30" height="18" rx="3" fill="#f0ece2"/>
+        <g id="introArtTallTag" transform="translate(0 40)"><rect x="124" y="118" width="92" height="22" rx="3" fill="#f6cf6f"/><text x="170" y="134" text-anchor="middle">NORWAY</text></g>
+        <g id="introArtTall" transform="translate(0 50) scale(1 .9412)"><rect x="120" y="152" width="30" height="18" rx="3" fill="#f0ece2"/><rect x="190" y="152" width="30" height="18" rx="3" fill="#f0ece2"/>
         <rect x="105" y="170" width="130" height="680" fill="#f0ece2"/><rect x="105" y="170" width="130" height="680" fill="url(#iaGrain)"/>
         <path d="M118 242h104M118 314h104M118 440h104M118 512h104M118 584h104M118 735h104M118 807h104" stroke="#0b0b0d" stroke-width="2"/>
-        <rect x="105" y="350" width="130" height="45" fill="#0b0b0d"/><rect x="105" y="663" width="130" height="21" fill="#f6cf6f"/>
-        <rect id="introArtMidBg" x="275" y="372" width="150" height="22" rx="3" fill="#f6cf6f"/><text id="introArtMid" x="350" y="388" text-anchor="middle">SOUTH AFRICA</text>
-        <rect x="312" y="407" width="24" height="16" rx="3" fill="#e8714b"/><rect x="364" y="407" width="24" height="16" rx="3" fill="#e8714b"/>
-        <rect x="300" y="425" width="100" height="425" fill="#e8714b"/>
-        <path d="M312 495h76M312 565h76M312 660h76M312 705h76M312 760h76M312 815h76" stroke="#0b0b0d" stroke-width="2"/>
-        <rect x="300" y="595" width="100" height="25" fill="#0b0b0d"/>
-        <rect x="463" y="652" width="18" height="12" rx="2" fill="#f0ece2"/><rect x="499" y="652" width="18" height="12" rx="2" fill="#f0ece2"/>
-        <rect x="455" y="665" width="70" height="185" fill="#f0ece2"/><rect x="455" y="665" width="70" height="185" fill="url(#iaGrain)"/>
-        <path d="M465 735h50M465 805h50" stroke="#0b0b0d" stroke-width="2"/>
-        <rect x="545" y="750" width="110" height="22" rx="3" fill="#f6cf6f"/><text x="600" y="766" text-anchor="middle">DR CONGO</text>
-        <rect x="580" y="781" width="14" height="10" rx="2" fill="#e8714b"/><rect x="606" y="781" width="14" height="10" rx="2" fill="#e8714b"/>
-        <rect x="575" y="790" width="50" height="60" fill="#e8714b"/><path d="M583 835h34" stroke="#0b0b0d" stroke-width="2"/>
+        <rect x="105" y="350" width="130" height="45" fill="#0b0b0d"/><rect x="105" y="663" width="130" height="21" fill="#f6cf6f"/></g>
+        <g id="introArtMidTower" transform="translate(0 777)"><rect id="introArtMidBg" x="275" y="-53" width="150" height="22" rx="3" fill="#f6cf6f"/><text id="introArtMid" x="350" y="-37" text-anchor="middle">SOUTH AFRICA</text>
+        <rect x="312" y="-18" width="24" height="16" rx="3" fill="#e8714b"/><rect x="364" y="-18" width="24" height="16" rx="3" fill="#e8714b"/>
+        <rect id="introArtMidBody" x="300" y="0" width="100" height="73" fill="#e8714b"/><path id="introArtMidLines" d="M312 39h76" stroke="#0b0b0d" stroke-width="2"/></g>
+        <rect x="545" y="799" width="110" height="22" rx="3" fill="#f6cf6f"/><text x="600" y="815" text-anchor="middle">DR CONGO</text>
+        <rect x="580" y="830" width="14" height="10" rx="2" fill="#e8714b"/><rect x="606" y="830" width="14" height="10" rx="2" fill="#e8714b"/>
+        <rect x="575" y="839" width="50" height="11" fill="#e8714b"/>
         <circle cx="692" cy="836" r="8" fill="#f6cf6f"/>
       </g>
     </svg></div>

@@ -16,7 +16,7 @@ let n = 0;
 for (const c of countries){
   const iso = c.iso, name = c.name, url = `${SITE}/c/${iso}/`, img = `${SITE}/c/${iso}/card.png`;
   const title = `Where ${name} stands on AI access · Who gets to build with AI?`;
-  const desc = `${name}: usage index ${Math.round(val(c, "usageIndex") * 10) / 10} out of 100 (top country ${top.name}); a $20/month AI plan is ${val(c, "subscriptionShareOfIncome")}% of monthly income per person; ${Math.round(val(c, "internetPenetration") * 100)}% of people are online. See yours on the Lego globe.`;
+  const desc = `${name}: usage index ${Math.round(val(c, "usageIndex") * 10) / 10} out of 100 (top country ${top.name}); a $20/month AI plan is ${val(c, "subscriptionShareOfIncome")}% of monthly GDP per person; ${Math.round(val(c, "internetPenetration") * 100)}% of people are online. See yours on the Lego globe.`;
   const html = `<!DOCTYPE html>
 <html lang="en">
 <head>

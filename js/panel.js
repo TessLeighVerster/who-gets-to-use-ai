@@ -164,7 +164,7 @@ $("#siteShare").addEventListener("click", async () => {
   const sorted = [...DATA.countries].sort((a,b)=>b.access-a.access);
   $("#accessMost").innerHTML = sorted.slice(0,10).map((c,i)=>rowHTML(c,i,c.access,100)).join("");
   $("#accessLeast").innerHTML = sorted.slice(-10).reverse().map((c,i)=>rowHTML(c,i,c.access,100)).join("");
-  $("#accessFormula").innerHTML = `<b>How the score is built:</b> 40% usage index + 20% data centres in-country (capped at 4) + 20% internet penetration + 20% affordability, where affordability is 1 − (a $20/month plan as a share of median income, capped at 40%).`;
+  $("#accessFormula").innerHTML = `<b>How the score is built:</b> 40% usage index + 20% data centres in-country (capped at 4) + 20% internet penetration + 20% affordability, where affordability is 1 − (a $20/month plan as a share of monthly GDP per person, capped at 40%).`;
 }
 document.querySelectorAll(".rows").forEach(ul => ul.addEventListener("click", e => {
   const li = e.target.closest(".row"); if (!li) return;
@@ -203,8 +203,8 @@ function cardHTML(r){
     stats = [[r.usageIndex.toFixed(1),"","usage index, population-weighted"],[fmtM(r.activeUsers),"","active users"],["$"+r.spend+" B","","annual AI spend"],[r.dcCount,"","data centres shown"]];
     actions = `<button class="btn" id="backBtn">Back to list</button>`;
   } else {
-    stats = [[r.usageIndex,"","usage index (top country = 100)"],[fmtM(r.activeUsers),"","active users"],[Math.round(r.internetPenetration*100),"%","internet penetration"],[r.subscriptionShareOfIncome,"%","of median income for a $20/month plan"],
-             [Math.round(r.electricityAccess*100),"%","of people have electricity at home"],["$"+r.dataCostPerGB.toFixed(2),"/GB","mobile data · "+(r.dataCostPerGB*r.subscriptionShareOfIncome/20).toFixed(2)+"% of monthly income"]];
+    stats = [[r.usageIndex,"","usage index (top country = 100)"],[fmtM(r.activeUsers),"","active users"],[Math.round(r.internetPenetration*100),"%","internet penetration"],[r.subscriptionShareOfIncome,"%","of monthly GDP per person for a $20/month plan"],
+             [Math.round(r.electricityAccess*100),"%","of people have electricity at home"],["$"+r.dataCostPerGB.toFixed(2),"/GB","mobile data · "+(r.dataCostPerGB*r.subscriptionShareOfIncome/20).toFixed(2)+"% of monthly GDP per person"]];
     const dcs = DATA.datacentres.filter(d => d.iso === r.iso);
     const hours = 173*r.subscriptionShareOfIncome/100, us = DATA.countries.find(x => x.iso === "US"), usHours = 173*us.subscriptionShareOfIncome/100;
     const workStr = hours < 1 ? Math.round(hours*60)+" minutes" : hours < 16 ? hours.toFixed(1)+" hours" : Math.round(hours)+" hours";
@@ -212,10 +212,10 @@ function cardHTML(r){
     const cities = cityObjects(r), natl = r.usageIndex;
     const cityHtml = cities.length > 1 ? `<h3 class="sech">Cities · usage per person</h3><ul class="rows cities">${cities.map((ct,i) => `<li class="row" data-city="${i}"><span class="rk">${i+1}</span><span class="nm">${ct.name}<span class="bar"><i style="transform:scaleX(${Math.min(1, ct.usageIndex/Math.max(natl*4, cities[0].usageIndex)).toFixed(3)})"></i></span><span class="sub2">${ct.rel.toFixed(1)}× national · ≈${fmtM(ct.activeUsers)} users · ${ct.population >= 1 ? ct.population.toFixed(1)+" M" : Math.round(ct.population*1000)+" k"} people</span></span><span class="v">${Math.round(ct.usageIndex)}</span></li>`).join("")}</ul>
       <p class="tiny">National index ${natl}. Thin towers on the globe show the top ${Math.min(cities.length, CITY_SLOTS)} cities at the same scale as the country tower. ${TAP} a city to fly there.</p>` : "";
-    const buys = cityHtml + `<h3 class="sech">What $20 buys here</h3><div class="buys"><div class="big">${workStr}<small> of work at the median wage</small></div>
+    const buys = cityHtml + `<h3 class="sech">What $20 buys here</h3><div class="buys"><div class="big">${workStr}<small> of work, if pay matched GDP per person</small></div>
       <div class="cmp"><span>${r.iso === "US" ? "the benchmark" : (hours/usHours).toFixed(hours/usHours >= 10 ? 0 : 1)+"× longer than in the US ("+Math.round(usHours*60)+" min)"}</span></div>
       <div class="bar"><i style="width:${Math.min(100, 100*Math.log10(1+hours)/Math.log10(1+90)).toFixed(1)}%"></i></div>
-      <ul><li>${days >= 1 ? days.toFixed(1)+" working days" : Math.round(hours*60)+" minutes"} of a month's pay</li><li>or ${gb >= 100 ? Math.round(gb) : gb.toFixed(0)} GB of mobile data</li><li>${(r.subscriptionShareOfIncome).toFixed(1)}% of a median month's income</li></ul></div>`;
+      <ul><li>${days >= 1 ? days.toFixed(1)+" working days" : Math.round(hours*60)+" minutes"} of a month's work</li><li>or ${gb >= 100 ? Math.round(gb) : gb.toFixed(0)} GB of mobile data</li><li>${(r.subscriptionShareOfIncome).toFixed(1)}% of a month's GDP per person</li></ul></div><p class="tiny">GDP per person is an average for the whole economy. Most people earn less, so the real cost is usually higher.</p>`;
     const routes = `<h3 class="sech">Where its prompts likely travel</h3><ul class="facts routes">${r.servedBy.map(d => `<li style="--dot:${hexCss(OPERATOR_COLOR[d.operator])}"><button class="lnk" data-dc="${d.name}">${d.city}</button> <span>· ${OPERATOR_LABEL[d.operator]}${d.iso === r.iso ? " · in-country" : d.name === "us-east-1" ? " · frontier models" : " · nearest region"}</span></li>`).join("")}</ul><p class="tiny">Arcs on the globe show these routes. Illustrative: real routing depends on the provider and product.</p>`;
     facts = buys + routes + `<h3 class="sech">Capabilities</h3><ul class="facts caps">${r.capabilities.map(f => `<li>${f}</li>`).join("")}${dcs.length ? `<li class="dcl">${dcs.length} data centre${dcs.length===1?"":"s"} on the globe: ${dcs.map(d => `<button class="lnk" data-dc="${d.name}">${d.name} <span>(${OPERATOR_LABEL[d.operator]}, ${d.city})</span></button>`).join(", ")}</li>` : ""}</ul>
              <h3 class="sech">What holds adoption back</h3><ul class="facts bars">${r.barriers.map(f => `<li>${f}</li>`).join("")}</ul>
@@ -223,7 +223,7 @@ function cardHTML(r){
     actions = `<button class="btn ${isPinned?"":"primary"}" id="pinBtn">${isPinned?"Unpin":"Pin"}</button><button class="btn" id="shareBtn">Share ${r.name}'s card</button><button class="btn" id="backBtn">Back to list</button>`;
   }
   const top = topCountry();
-  const mine = !r.isContinent && r.iso === MY_ISO ? `<div class="mine">You're in <b>${r.name}</b>. Usage index ${estSpan(r, "usageIndex", Math.round(r.usageIndex))} out of 100 (top country: ${top.name}). A $20/month AI plan costs ${estSpan(r, "subscriptionShareOfIncome", r.subscriptionShareOfIncome + "%")} of monthly income here — ${estSpan(top, "subscriptionShareOfIncome", top.subscriptionShareOfIncome + "%")} in ${top.name}.</div>` : "";
+  const mine = !r.isContinent && r.iso === MY_ISO ? `<div class="mine">You're in <b>${r.name}</b>. Usage index ${estSpan(r, "usageIndex", Math.round(r.usageIndex))} out of 100 (top country: ${top.name}). A $20/month AI plan costs ${estSpan(r, "subscriptionShareOfIncome", r.subscriptionShareOfIncome + "%")} of monthly GDP per person here, against ${estSpan(top, "subscriptionShareOfIncome", top.subscriptionShareOfIncome + "%")} in ${top.name}.</div>` : "";
   return mine + `<div class="top"><div><h2>${r.name}</h2><div class="cont">${r.isContinent ? r.countries+" countries · "+fmtInt(r.population)+" M people" : r.continent+" · "+fmtInt(r.population)+" M people · "+r.dcCount+" data centre"+(r.dcCount===1?"":"s")+" shown"}</div></div><button class="x" id="closeCard" aria-label="Close">×</button></div>
     <div class="bricks">${bricks}</div><div class="blegend">${bl}</div>
     <div class="stats">${stats.map(([n,u,l]) => `<div class="stat"><div class="n">${n}<small>${u}</small></div><div class="l">${l}</div></div>`).join("")}</div>
@@ -249,7 +249,7 @@ function select(ref, keepTab, switching){
   if (!view.autoPan) view.restoreDist = view.tDist;   // remember the zoom we came from, restored when the card closes
   sfx.select();
   if (!ref.isContinent){ showCities(ref); setFocus([t, ...cityTowers, ...state.pinned.map(p => p._tower)]); }
-  if (!ref.isContinent) showArcs(ref.servedBy.map(d => ({from:t.pos, to:d._pos, color:OPERATOR_COLOR[d.operator], dc:d, label:`${d.city}<span class="op"> · ${OPERATOR_LABEL[d.operator]}</span>${d.iso === ref.iso ? " · in-country" : d.name === "us-east-1" ? " · frontier" : ""}`})), `Where ${ref.name}'s prompts likely travel`);
+  if (!ref.isContinent) showArcs(ref.servedBy.map(d => ({from:t.pos, to:d._pos, color:OPERATOR_COLOR[d.operator], dc:d, label:`${d.city}<span class="op${ref.servedBy.some(o => o !== d && o.city === d.city) ? " keep" : ""}"> · ${OPERATOR_LABEL[d.operator]}</span>${d.iso === ref.iso ? " · in-country" : d.name === "us-east-1" ? " · frontier" : ""}`})), `Where ${ref.name}'s prompts likely travel`);
   setDCFocus(ref.isContinent ? null : ref.servedBy); retarget(700, false);
   const L = t.n * ref.growthCurve[state.year] * t.dims.h;                                  // this tower's height once settled
   const Lmax = Math.max(L, ...cityTowers.map(ct => ct.n * ct.dims.h * (ct.cityOf === ref ? ref.growthCurve[state.year] : 0)));

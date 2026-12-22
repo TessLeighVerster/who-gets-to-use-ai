@@ -14,7 +14,7 @@ export function cardModel(c, countries){
   const est = (x, f) => !!(x.provenance && x.provenance[f] && x.provenance[f].estimated);
   const stats = [
     { label: "Usage index", sub: "top country = 100", value: c.usageIndex, top: top.usageIndex, display: v => (Math.round(v * 10) / 10).toString(), est: est(c, "usageIndex"), topEst: est(top, "usageIndex") },
-    { label: "$20 AI plan as a share of monthly income", sub: "per person, GDP basis", value: c.subscriptionShareOfIncome, top: top.subscriptionShareOfIncome, display: v => v + "%", est: est(c, "subscriptionShareOfIncome"), topEst: est(top, "subscriptionShareOfIncome"), lowerIsBetter: true },
+    { label: "$20 AI plan as a share of monthly GDP", sub: "per person", value: c.subscriptionShareOfIncome, top: top.subscriptionShareOfIncome, display: v => v + "%", est: est(c, "subscriptionShareOfIncome"), topEst: est(top, "subscriptionShareOfIncome"), lowerIsBetter: true },
     { label: "People online", sub: "internet users, share of population", value: Math.round(c.internetPenetration * 100), top: Math.round(top.internetPenetration * 100), display: v => v + "%", est: est(c, "internetPenetration"), topEst: est(top, "internetPenetration") },
   ];
   return { iso: c.iso, name: c.name, continent: c.continent, topName: top.name, isTop: top.iso === c.iso, stats,

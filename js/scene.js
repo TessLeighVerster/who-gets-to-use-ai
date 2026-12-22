@@ -277,15 +277,15 @@ const LAYERS = {
             {test:c=>c.electricityAccess>=0.6,  hex:0xd9822b, label:"60–80%",  examples:"Kenya, Senegal, Nigeria"},
             {test:c=>c.electricityAccess>=0.4,  hex:0xb4472a, label:"40–60%",  examples:"Ethiopia, Rwanda, Uganda"},
             {test:c=>true,                      hex:0x6b1f1f, label:"under 40%", examples:"Tanzania, DR Congo"} ] },
-  data: { title:"Mobile data cost", sub:"price of 1 GB · land dots recoloured", note:"Sticker price. Switch to “% of income” to see what it means for people.",
-    modes:[["data","$ per GB"],["dataShare","% of income"]],
+  data: { title:"Mobile data cost", sub:"price of 1 GB · land dots recoloured", note:"Sticker price. Switch to “% of GDP” to see what it means for people.",
+    modes:[["data","$ per GB"],["dataShare","% of GDP"]],
     bands:[ {test:c=>c.dataCostPerGB<0.5,  hex:0x3ddc84, label:"under $0.50", examples:"India, Israel, Italy, Poland"},
             {test:c=>c.dataCostPerGB<1,    hex:0x3b82f6, label:"$0.50–1",     examples:"UK, Brazil, Kenya, Egypt"},
             {test:c=>c.dataCostPerGB<2,    hex:0xffd23f, label:"$1–2",        examples:"Netherlands, Korea, South Africa"},
             {test:c=>c.dataCostPerGB<4,    hex:0xff5a1f, label:"$2–4",        examples:"Germany, Japan, UAE, Mexico"},
             {test:c=>true,                 hex:0xe91e8c, label:"over $4",     examples:"US, Canada, Switzerland"} ] },
-  dataShare: { title:"Mobile data cost", sub:"1 GB as a share of median monthly income", note:"Cheap in dollars can still be dear: 1 GB costs a Congolese household 2.5% of a month's income.",
-    modes:[["data","$ per GB"],["dataShare","% of income"]],
+  dataShare: { title:"Mobile data cost", sub:"1 GB as a share of monthly GDP per person", note:"Cheap in dollars can still be dear: 1 GB costs a Congolese household 2.5% of a month's income.",
+    modes:[["data","$ per GB"],["dataShare","% of GDP"]],
     bands:[ {test:c=>c.dataCostPerGB*c.subscriptionShareOfIncome/20<0.1, hex:0x3ddc84, label:"under 0.1%", examples:"Europe, US, Korea, Israel"},
             {test:c=>c.dataCostPerGB*c.subscriptionShareOfIncome/20<0.3, hex:0x3b82f6, label:"0.1–0.3%",   examples:"India, Brazil, Turkey, Mexico"},
             {test:c=>c.dataCostPerGB*c.subscriptionShareOfIncome/20<0.6, hex:0xffd23f, label:"0.3–0.6%",   examples:"Nigeria, Kenya, Egypt, Pakistan"},
@@ -549,14 +549,15 @@ function stepTowers(now){
 }
 
 /* which data centres most plausibly serve each country: in-country sites, the nearest foreign site, and Northern Virginia
-   (where most frontier-model inference still runs). Illustrative, like everything else here. */
+   (where most frontier-model inference still runs). Illustrative, like everything else here.
+   Sites marked routes:false (no evidence they serve the big chat assistants) are shown but never routed to. */
 {
   const _v = new THREE.Vector3(), _w = new THREE.Vector3();
   DATA.datacentres.forEach(d => d.serves = []);
   DATA.countries.forEach(c => {
     latLonToVec(c.lat, c.lon, 1, _v);
-    const local = DATA.datacentres.filter(d => d.iso === c.iso).slice(0,3);
-    const foreign = DATA.datacentres.filter(d => d.iso !== c.iso).map(d => [d, _v.dot(_w.copy(d._pos).normalize())]).sort((a,b)=>b[1]-a[1]).slice(0,2).map(x=>x[0]);
+    const local = DATA.datacentres.filter(d => d.iso === c.iso && d.routes !== false).slice(0,3);
+    const foreign = DATA.datacentres.filter(d => d.iso !== c.iso && d.routes !== false).map(d => [d, _v.dot(_w.copy(d._pos).normalize())]).sort((a,b)=>b[1]-a[1]).slice(0,2).map(x=>x[0]);
     const set = [...local, ...foreign];
     const va = DATA.datacentres.find(d => d.name === "us-east-1"); if (va && !set.includes(va) && c.iso !== "US") set.push(va);
     c.servedBy = set; set.forEach(d => d.serves.push(c));

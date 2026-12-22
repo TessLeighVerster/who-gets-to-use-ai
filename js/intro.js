@@ -7,7 +7,8 @@
    Storage: one sessionStorage flag, "introSeen". No cookies, no network. */
 import { detectCountry } from "./geo.js";
 import { track } from "./analytics.js";
-import { COUNTRY_NAMES } from "../data/countryNames.js";
+import * as names from "../data/countryNames.js";
+const COUNTRY_NAMES = names.COUNTRY_NAMES, USAGE_INDEX = names.USAGE_INDEX || {};   // tolerate a cached older copy just after a deploy
 
 const $ = s => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -29,11 +30,23 @@ function dismiss(action){
 }
 function emit(action){ pending = action; listeners.forEach(fn => fn()); }
 function startTimer(){}
-/* the illustration's middle tower carries the visitor's country name (Norway and DR Congo already have their own towers) */
+/* the illustration is a chart: tower heights are proportional to the usage index (the tallest is 640 units, base at y 850; Norway is drawn 680 tall and scaled).
+   The middle tower carries the visitor's country name and its real height; Norway and DR Congo already have their own towers.
+   A country above Norway takes the full height and Norway shrinks to match. */
+const ART_BASE = 850, ART_MAX = 640, NORWAY_DRAWN = 680;
 function labelMiddleTower(iso){
   if (iso === "NO" || iso === "CD") return;
   const t = $("#introArtMid"), bg = $("#introArtMidBg"); if (!t || !bg) return;
   t.textContent = COUNTRY_NAMES[iso].toUpperCase();
+  const v = USAGE_INDEX[iso], no = USAGE_INDEX.NO; if (!v || !no) return;
+  const k = ART_MAX/Math.max(v, no), h = Math.max(4, v*k);
+  $("#introArtMidTower").setAttribute("transform", `translate(0 ${(ART_BASE - h).toFixed(1)})`);
+  $("#introArtMidBody").setAttribute("height", h.toFixed(1));
+  let lines = ""; for (let y = 39; y < h - 12; y += 72) lines += `M312 ${y}h76`;
+  $("#introArtMidLines").setAttribute("d", lines);
+  const r = no*k/NORWAY_DRAWN;
+  $("#introArtTall").setAttribute("transform", `translate(0 ${(ART_BASE*(1 - r)).toFixed(1)}) scale(1 ${r.toFixed(4)})`);
+  $("#introArtTallTag").setAttribute("transform", `translate(0 ${(NORWAY_DRAWN*(1 - r)).toFixed(1)})`);
   try { const b = t.getBBox(); bg.setAttribute("x", (b.x - 11).toFixed(1)); bg.setAttribute("width", (b.width + 22).toFixed(1)); } catch (_) {}
 }   // no auto-dismiss: the overlay stays until the visitor picks a country, explores, or presses Escape
 

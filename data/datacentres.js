@@ -1,6 +1,7 @@
 /** Data centres shown on the globe. Fields: name, operator (aws|microsoft|google|meta|oracle|other), lat, lon, city, iso, note (one line),
  *  sourceUrl (the operator's regional page or press release; sourceKind says which) or sourceUrl:null with estimated:true where none was found.
- *  Coordinates and notes are editorial and not re-verified in this pass. Last checked 2026-10-18. */
+ *  Coordinates and notes are editorial and not re-verified in this pass. Last checked 2026-10-18 (Cassava 2026-12-22).
+ *  routes:false = shown on the globe but not used for the "where prompts travel" arcs. */
 export const datacentres = [
     // ---- AWS ----
     { name:"us-east-1", operator:"aws", lat:39.04, lon:-77.49, city:"Ashburn, Virginia", iso:"US", note:"AWS's first region (2006); Northern Virginia is the densest data-centre cluster on earth.", sourceUrl:"https://aws.amazon.com/about-aws/global-infrastructure/regions_az/", sourceKind:"operator page" },
@@ -51,6 +52,7 @@ export const datacentres = [
     // ---- Other ----
     { name:"Colossus (xAI)", operator:"other", lat:35.15, lon:-90.05, city:"Memphis, Tennessee", iso:"US", note:"Memphis supercomputer, 200,000+ GPUs, contested gas turbines.", sourceUrl:"https://x.ai/colossus", sourceKind:"operator page" },
     { name:"Stargate UAE (G42)", operator:"other", lat:24.45, lon:54.65, city:"Abu Dhabi", iso:"AE", note:"Planned 5 GW Abu Dhabi campus; first 1 GW for OpenAI.", sourceUrl:"https://openai.com/index/introducing-stargate-uae/", sourceKind:"partner press release (OpenAI)" },
+    { name:"Cassava AI Factory", operator:"other", lat:-33.70, lon:18.75, city:"Cape Town", iso:"ZA", note:"Cassava's Nvidia-powered AI factory: 3 MW, just over 2,000 GPUs, full since 1 November 2026. Shown beside the AWS region; exact site not published.", sourceUrl:"https://www.businessday.co.za/companies/2026-11-23-strive-masiyiwas-ai-gamble-pays-off-as-cassava-factory-hits-full-capacity/", sourceKind:"press report (Nov 2026); Cape Town location from ITWeb, May 2026: https://www.itweb.co.za/article/cassava-plans-ai-factory-in-joburg-as-cape-town-goes-live/6GxRKMYQbWnMb3Wj", checked:"2026-12-22", routes:false },
     { name:"Alibaba Cloud", operator:"other", lat:30.27, lon:120.15, city:"Hangzhou", iso:"CN", note:"Alibaba's home cloud region and Qwen training site.", sourceUrl:"https://www.alibabacloud.com/en/global-locations", sourceKind:"operator regions page" },
     { name:"Tencent Gui'an", operator:"other", lat:26.42, lon:106.63, city:"Guiyang", iso:"CN", note:"Guizhou mountain data centre built into tunnels for cooling.", sourceUrl:null, estimated:true, sourceNote:"no operator page found; coverage only (e.g. datacenterdynamics.com)" },
     { name:"Yotta NM1", operator:"other", lat:19.03, lon:73.02, city:"Navi Mumbai", iso:"IN", note:"Navi Mumbai GPU cloud hosting India's Nvidia clusters.", sourceUrl:"https://colocation.yotta.com/data-center", sourceKind:"operator page" },
