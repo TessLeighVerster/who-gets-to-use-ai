@@ -96,7 +96,7 @@ function frame(now){
   stepArcs(now); S.stepSky(now);
   tickCounters(now); updateCompass();
   renderer.render(scene, camera);
-  if (!ready){ ready = true; document.body.classList.add("ready"); setTimeout(() => { const ph = $("#placeholder"); if (ph) ph.remove(); }, 700); intro.startTimer(); applyUrlState(); runPending(); }   // the real scene is on screen: drop the placeholder, run what the intro queued
+  if (!ready){ ready = true; document.body.classList.add("ready"); setTimeout(() => { const ph = $("#placeholder"); if (ph) ph.remove(); }, 700); intro.startTimer(); applyUrlState(); runPending(); import("./tour.js").then(T => { if (new URLSearchParams(location.search).has("tour")) T.startTour(); }); }   // the real scene is on screen: drop the placeholder, run what the intro queued
 }
 
 /* init */

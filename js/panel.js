@@ -301,7 +301,7 @@ function select(ref, keepTab, switching){
   if (prev && prev._tower && prev._tower !== state.hovered) setTowerTint(prev._tower, false);
   state.selected = ref || null; state.selectedDC = null; state.selectedCity = null;
   writeUrlState({ country: ref && !ref.isContinent ? ref.iso : null });
-  if (ref && !ref.isContinent && ref !== prev) trackCountry(ref.iso, ref.name);
+  if (ref && !ref.isContinent && ref !== prev && !state.touring) trackCountry(ref.iso, ref.name);
   if (!ref || ref.isContinent){ showCities(null); setFocus(null); }
   document.querySelectorAll(".row.sel").forEach(el => el.classList.remove("sel"));
   clearArcs();
@@ -311,6 +311,7 @@ function select(ref, keepTab, switching){
     if (prev || state.selectedDC) sfx.close();
     if (view.autoPan && !switching){ view.tPanX = view.tPanY = 0; view.autoPan = false; if (view.restoreDist){ view.tDist = view.restoreDist; view.restoreDist = 0; } }
     if (!keepTab){ document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "v-"+state.tab)); }
+    if (!switching) syncSheet();                                                  // phones, simple view: the card was the sheet, so bring the globe and buttons back
     return;
   }
   const t = ref._tower; placeRing(t); markSelected();

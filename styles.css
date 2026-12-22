@@ -541,3 +541,11 @@
   #dropNote{position:fixed;left:50%;bottom:7vh;transform:translateX(-50%);z-index:5;width:max-content;max-width:calc(100vw - 32px);text-align:center;color:#fff;opacity:0;visibility:hidden;transition:opacity .4s var(--ease),visibility .4s;pointer-events:none}
   #dropNote b{display:block;font-weight:800;font-stretch:72%;font-size:clamp(26px,2.6vw,38px);line-height:1.05;color:#ead09a} #dropNote span{display:block;margin-top:8px;font-size:16px}
   body.arriving #dropNote{opacity:1;visibility:visible} body.arriving :is(#title p,#home){opacity:0;pointer-events:none}
+  #tourBtn{flex-basis:100%;grid-column:1/-1;padding:8px 0;border:0;background:none;color:#fff;font:500 15px var(--sans);text-align:left;text-decoration:underline;text-underline-offset:4px;cursor:pointer} #tourBtn:hover{color:#ead09a} body.explore #tourBtn{display:none}
+  #tour{position:fixed;inset:0;z-index:60} #tour .spot{position:absolute;display:none;box-shadow:0 0 0 3px #ead09a,0 0 0 200vmax rgba(24,32,54,.55);pointer-events:none} #tour.has .spot{display:block}
+  #tour .tcard{position:absolute;left:0;top:0;width:min(360px,calc(100vw - 32px));padding:20px 22px 18px;background:#f4f0e6;color:#22252d;outline:0}
+  #tour .tn{font-size:13px;color:#5c5a55} #tour h2{margin:6px 0 8px;font-weight:800;font-stretch:72%;font-size:32px;line-height:1;text-transform:uppercase} #tour p{margin:0;font-size:16px;line-height:1.45}
+  #tour .tb{display:flex;align-items:center;gap:8px;margin-top:16px} #tour .tb [hidden]{display:none} #tour .btn{min-height:42px;padding:10px 18px} #tour .tskip{margin-left:auto;min-height:42px;padding:8px;border:0;background:none;color:#22252d;font:500 15px var(--sans);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+  body.touring #siteShare{visibility:hidden}
+  @media (max-width:900px) and (orientation:portrait),(max-width:600px){ #tourBtn{text-align:center} body.tour-tower #panel{visibility:hidden} body.touring:not(.hascard) #credit{visibility:hidden} }
+  #title h1{text-wrap:balance}

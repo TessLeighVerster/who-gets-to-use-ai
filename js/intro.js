@@ -52,7 +52,7 @@ function labelMiddleTower(iso){
 
 const from = COUNTRY_NAMES[(params.get("from") || "").toUpperCase()];                  // a friend's shared drop: ?from=ET
 const seen = (() => { try { return sessionStorage.getItem("introSeen") === "1"; } catch (_) { return false; } })();
-const skip = params.get("intro") === "0" || params.has("nointro") || params.has("country") || params.has("explore") || (params.get("intro") !== "1" && !from && seen);   // a deep link goes straight to its country
+const skip = params.get("intro") === "0" || params.has("nointro") || params.has("country") || params.has("explore") || params.has("tour") || (params.get("intro") !== "1" && !from && seen);   // a deep link goes straight to its country
 
 // the call to action drops the visitor into a random country; the drawing's middle tower still carries their own
 const iso = detectCountry(new Set(Object.keys(COUNTRY_NAMES)));
