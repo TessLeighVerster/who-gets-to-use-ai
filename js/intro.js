@@ -50,19 +50,24 @@ function labelMiddleTower(iso){
   try { const b = t.getBBox(); bg.setAttribute("x", (b.x - 11).toFixed(1)); bg.setAttribute("width", (b.width + 22).toFixed(1)); } catch (_) {}
 }   // no auto-dismiss: the overlay stays until the visitor picks a country, explores, or presses Escape
 
+const from = COUNTRY_NAMES[(params.get("from") || "").toUpperCase()];                  // a friend's shared drop: ?from=ET
 const seen = (() => { try { return sessionStorage.getItem("introSeen") === "1"; } catch (_) { return false; } })();
-const skip = params.get("intro") === "0" || params.has("nointro") || params.has("country") || (params.get("intro") !== "1" && seen);   // a deep link goes straight to its country
+const skip = params.get("intro") === "0" || params.has("nointro") || params.has("country") || params.has("explore") || (params.get("intro") !== "1" && !from && seen);   // a deep link goes straight to its country
 
-// beat 3: the call to action names the visitor's own country when the time zone or browser language gives one away
+// the call to action drops the visitor into a random country; the drawing's middle tower still carries their own
 const iso = detectCountry(new Set(Object.keys(COUNTRY_NAMES)));
-intro.countryIso = iso;
-if (iso){ go.textContent = `See ${COUNTRY_NAMES[iso]} →`; go.addEventListener("click", () => { track("intro-see-country"); dismiss({ select: iso }); }); labelMiddleTower(iso); }
-else { go.textContent = "See where you stand →"; go.addEventListener("click", () => { track("intro-see-country"); dismiss({ search: true }); }); }
+intro.countryIso = iso; if (iso) labelMiddleTower(iso);
+go.addEventListener("click", () => { track("intro-drop"); dismiss({ drop: true }); });
+const auto = !skip && params.get("intro") !== "1";                                       // a first visit drops straight in; ?intro=1 shows the welcome box instead
+if (from) $("#dropNote b").textContent = `Someone you know landed in ${from}. Your turn.`;
+if (from) $("#intro .kicker").textContent = `Someone you know landed in ${from}. Where will you land?`;
 $("#introExplore").addEventListener("click", () => { track("intro-explore"); dismiss(); });
 el.addEventListener("click", e => { if (e.target === el) dismiss(); });
 window.addEventListener("keydown", e => { if (e.key === "Escape") dismiss(); });
 go.dataset.ready = "1"; performance.mark("intro-wired");   // tools/intro-perf.mjs reads the mark: the overlay is interactive from here on
 if (skip) dismiss();
+else if (auto){ document.body.classList.add("arriving"); track("auto-drop"); dismiss({ drop: true, first: true }); }
+else document.body.classList.add("intro");
 
 /* Only now start downloading Three.js (a 600 KB global from cdnjs): on a slow connection a preload would compete with
    the few KB this module needs, and the overlay must be usable first. js/main.js awaits threeReady. */

@@ -26,7 +26,7 @@ const OUT = process.argv[2] || "behaviour.json", BASE = process.argv[3];
   const snap = {};
 
   // 1) intro
-  await page.goto(srv.url + "/index.html", { waitUntil: "load", timeout: 90000 });
+  await page.goto(srv.url + "/index.html?intro=1", { waitUntil: "load", timeout: 90000 });
   // read the intro soon after load (it fades in after 0.2 s and dismisses itself after 9.4 s; the first software-rendered frames are slow)
   await new Promise(r => setTimeout(r, 500));
   snap.intro = {
@@ -35,9 +35,11 @@ const OUT = process.argv[2] || "behaviour.json", BASE = process.argv[3];
     h2: await one("#intro h2"), lead: await one("#intro .lead"), how: await one("#intro .how"), go: await one("#introGo"),
     buttons: await txt("#intro .try button"), canvasSize: await page.$eval("#scene", c => [c.width, c.height]),
   };
-  await page.$eval("#introGo", e => e.click()).catch(() => null);   // on a slow software-GL load the 9.4 s timer may already have dismissed it
+  await page.$eval("#introExplore", e => e.click()).catch(() => null);   // on a slow software-GL load the 9.4 s timer may already have dismissed it
   await new Promise(r => setTimeout(r, 700)); await frames(3);
   snap.afterIntro = { introRemoved: !(await page.$("#intro")), bodyHasIntroClass: await page.$eval("body", b => b.classList.contains("intro")) };
+
+  await page.$eval("#exploreBtn", e => e.click()); await frames(2);   // the simple view is the default; everything below lives in the full view
 
   // 2) static panel contents
   snap.lists = {
@@ -106,7 +108,7 @@ const OUT = process.argv[2] || "behaviour.json", BASE = process.argv[3];
   await page.click("#tickerShow"); snap.ticker.shownAfterToggle = !(await page.$eval("body", b => b.classList.contains("noticker"))); await page.click("#tickerHide");
 
   // 9) ?nointro
-  await page.goto(srv.url + "/index.html?nointro", { waitUntil: "load", timeout: 90000 }); await frames(3); await new Promise(r => setTimeout(r, 600));
+  await page.goto(srv.url + "/index.html?nointro&explore=1", { waitUntil: "load", timeout: 90000 }); await frames(3); await new Promise(r => setTimeout(r, 600));
   snap.nointro = { introRemoved: !(await page.$("#intro")), bodyHasIntroClass: await page.$eval("body", b => b.classList.contains("intro")) };
 
   snap.errors = errors;

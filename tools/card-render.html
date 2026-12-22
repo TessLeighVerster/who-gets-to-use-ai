@@ -1,19 +1,21 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>card render harness</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
 <!-- Loaded by tools/render-cards.mjs over the repo's static server. Draws one country card with js/cardTemplate.js on a canvas
      and exposes window.renderCard(iso, w, h) → data URL, so the link-preview PNGs come from the same code as the in-app share. -->
 <canvas id="c"></canvas>
 <script type="module">
   import { DATA } from "../js/model.js";
-  import { cardModel, drawCard } from "../js/cardTemplate.js";
+  import { cardModel, drawPoster, loadCardFont } from "../js/cardTemplate.js";
   window.renderCard = async (iso, w, h) => {
     const c = DATA.countries.find(x => x.iso === iso); if (!c) throw new Error("unknown iso " + iso);
     const cv = document.getElementById("c"); cv.width = w; cv.height = h;
-    if (document.fonts && document.fonts.ready) await document.fonts.ready;
-    drawCard(cv.getContext("2d"), cardModel(c, DATA.countries), w, h);
+    await loadCardFont();
+    drawPoster(cv.getContext("2d"), cardModel(c, DATA.countries), w, h);
     return cv.toDataURL("image/png");
   };
+  window.renderCustom = async (m, w, h) => { const cv = document.getElementById("c"); cv.width = w; cv.height = h; await loadCardFont(); drawPoster(cv.getContext("2d"), m, w, h); return cv.toDataURL("image/png"); };   // any model, for one-off posts
   window.isos = DATA.countries.map(c => c.iso);
   window.ready = true;
 </script>

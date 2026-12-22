@@ -10,7 +10,9 @@ import { sfx } from "./sfx.js";
 import { writeUrlState } from "./urlState.js";
 import { track } from "./analytics.js";
 import { createArcs } from "./arcs.js";
-import { select, selectDC, focusCity, syncSheet, searchEl, toggleTicker } from "./panel.js";
+import { createFigure } from "./figure.js";
+import { select, setExplore, selectDC, focusCity, syncSheet, searchEl, toggleTicker, setVoices } from "./panel.js";
+import { ASKS, askOf, askShare, VOICE_FULL } from "./voices.js";
 
 /* Land mask: 180 columns × 90 rows, 2° cells. Row 0 is lat +90..+88, column 0 is lon -180..-178.
    '#' = land, '.' = water. Generated offline from coarse continent polygons; edit if you like. */
@@ -121,8 +123,9 @@ const isLand = (lat, lon) => {
 const canvas = $("#scene");
 const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:false, powerPreference:"high-performance"});
 renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, window.matchMedia("(max-width:900px)").matches ? 1.5 : 2));   // lighter on phones
-renderer.setClearColor(0x22252d, 1);
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
+const STARS = false;   // the star field and shooting stars belong to the earlier night-sky look
+renderer.setClearColor(0x4f6a9f, 1);   // cobalt: the same blue as --bg and the welcome picture
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 50);
 const world = new THREE.Group();   // everything that rotates
@@ -177,19 +180,19 @@ const discTex = canvasTexture(64, (g, s) => { const grd = g.createRadialGradient
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     const m = new THREE.Points(g, new THREE.PointsMaterial({color, size, sizeAttenuation:true, map, transparent:true, opacity, depthWrite:false})); m.frustumCulled = false; m.renderOrder = -1; return m;
   };
-  scene.add(field(3200, 0, 0.2, 0.5, 0xdfe4ee));           // dust: many tiny faint stars
-  scene.add(field(3000, 0, 0.32, 0.8, 0xe8ecf4));          // stars
-  scene.add(field(650, 0, 0.7, 0.85, 0xffffff));            // larger, brighter ones
-  scene.add(field(110, 0, 2.2, 0.85, 0xffffff, sparkTex));  // sparse four-point sparkles
-  scene.add(field(5000, 0.16, 0.22, 0.09, 0xcfd6e6));       // the band: many faint, slightly larger points along a tilted great circle
-  scene.add(field(900, 0.07, 0.10, 0.3, 0xe8e4d8));         // brighter core of the band
+  if (STARS) scene.add(field(3200, 0, 0.2, 0.5, 0xdfe4ee));           // dust: many tiny faint stars
+  if (STARS) scene.add(field(3000, 0, 0.32, 0.8, 0xe8ecf4));          // stars
+  if (STARS) scene.add(field(650, 0, 0.7, 0.85, 0xffffff));            // larger, brighter ones
+  if (STARS) scene.add(field(110, 0, 2.2, 0.85, 0xffffff, sparkTex));  // sparse four-point sparkles
+  if (STARS) scene.add(field(5000, 0.16, 0.22, 0.09, 0xcfd6e6));       // the band: many faint, slightly larger points along a tilted great circle
+  if (STARS) scene.add(field(900, 0.07, 0.10, 0.3, 0xe8e4d8));         // brighter core of the band
 }
 
 /* baseplate: a deep blue-charcoal plate with a low-contrast stud pattern (texture, not geometry) */
 /* shooting stars: a pool of three gradient streaks far out in the sky, each a screen-aligned quad lying along its path,
    fired at random moments (every 2.5–9 s) in front of the camera. Off for prefers-reduced-motion and hidden tabs. */
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const shooting = { pool: [], next: 0 };
+const shooting = { pool: [], next: 0, off: !STARS };
 {
   const streakTex = canvasTexture(128, (g, sz) => {
     const h = g.createLinearGradient(0, 0, sz, 0); h.addColorStop(0, "rgba(255,255,255,0)"); h.addColorStop(0.72, "rgba(255,255,255,0.5)"); h.addColorStop(0.95, "rgba(255,255,255,1)"); h.addColorStop(1, "rgba(255,255,255,0)");
@@ -232,7 +235,7 @@ function fireShootingStar(now){
   s.len = Math.min(s.travel*0.6, 1.4 + Math.random()*1.4); s.dur = 500 + Math.random()*450; s.t0 = now;
   s.m.visible = true;
 }
-function stepSky(now){
+function stepSky(now){ if (shooting.off){ shooting.pool.forEach(s => { s.m.visible = false; }); return; }
   if (reduceMotion || document.hidden) return;
   if (!shooting.next) shooting.next = now + 1500 + Math.random() * 4000;
   if (now >= shooting.next){ fireShootingStar(now); shooting.next = now + 2500 + Math.random() * 6500; }
@@ -249,7 +252,7 @@ function stepSky(now){
     s.m.material.opacity = Math.sin(Math.PI * k) * 0.95;
   }
 }
-const plateMat = new THREE.MeshStandardMaterial({color:0x434957, roughness:0.9, metalness:0, roughnessMap: quality.tier === "high" ? studTex : null, bumpMap: quality.tier === "high" ? studTex : null, bumpScale:0.0022});
+const plateMat = new THREE.MeshStandardMaterial({color:0x4a6296, roughness:0.9, metalness:0, roughnessMap: quality.tier === "high" ? studTex : null, bumpMap: quality.tier === "high" ? studTex : null, bumpScale:0.0022});
 const globe = new THREE.Mesh(new THREE.SphereGeometry(R, 96, 64), plateMat);
 world.add(globe);
 /* faint warm rim so the plate's edge separates from the near-black background */
@@ -259,7 +262,7 @@ const rim = new THREE.Mesh(new THREE.SphereGeometry(R*1.001, 96, 64), new THREE.
   vertexShader:`varying vec3 vN; varying vec3 vV; void main(){ vN=normalize(normalMatrix*normal); vec4 mv=modelViewMatrix*vec4(position,1.0); vV=normalize(-mv.xyz); gl_Position=projectionMatrix*mv; }`,
   fragmentShader:`uniform vec3 c; varying vec3 vN; varying vec3 vV; void main(){ float f=pow(1.0-max(dot(vN,vV),0.0),4.0); gl_FragColor=vec4(c*f*0.35,f*0.35); }`
 }));
-world.add(rim);
+/* flat poster look: no rim glow, no stars */ rim.visible = false; world.add(rim);
 function setQuality(tier){
   quality.tier = tier;
   const hi = tier === "high";
@@ -318,8 +321,8 @@ let landDots;
     owner[i] = bd < Math.cos(24*deg) ? -1 : best;                              // far from any listed country: no data
   }
   const skins = {}, cc = new THREE.Color();
-  const skin = (name, fn) => { const arr = new Float32Array(n*3); for (let i=0;i<n;i++){ cc.setHex(owner[i] < 0 ? (name === "plain" ? 0x6b7382 : 0x525866) : fn(DATA.countries[owner[i]])); arr[i*3]=cc.r; arr[i*3+1]=cc.g; arr[i*3+2]=cc.b; } skins[name] = arr; };
-  skin("plain", () => 0x6b7382);                                                 // faint: the geography reads without competing with the towers
+  const skin = (name, fn) => { const arr = new Float32Array(n*3); for (let i=0;i<n;i++){ cc.setHex(owner[i] < 0 ? (name === "plain" ? 0xc3cfe6 : 0x7485ad) : fn(DATA.countries[owner[i]])); arr[i*3]=cc.r; arr[i*3+1]=cc.g; arr[i*3+2]=cc.b; } skins[name] = arr; };
+  skin("plain", () => 0xc3cfe6);                                                 // faint: the geography reads without competing with the towers
   Object.keys(LAYERS).forEach(k => skin(k, c => LAYERS[k].bands.find(b => b.test(c)).hex));
   const discGeo = new THREE.CircleGeometry(1, 6); discGeo.rotateX(-Math.PI/2);   // flat hexagonal discs on the plate (6 triangles each: 12,000 dots = 72k triangles)
   landDots = new THREE.InstancedMesh(discGeo, new THREE.MeshBasicMaterial({color:0xffffff}), n);
@@ -405,17 +408,20 @@ function brickColors(ref, n){
 const CITY_SLOTS = 6, CITY_MAX_BRICKS = 26;
 const CITY_BRICK = { w:0.014, h:0.02, d:0.014, stud_r:0.0028, stud_h:0.004 };
 const towers = [], cityTowers = [];
+/* Voices mode: bricks for the share of interviewees who asked for `key`; a full tower (MAX_BRICKS) = VOICE_FULL % */
+function voiceBricks(ref, key){ const s = askShare(ref, key); return s == null ? 0 : Math.max(1, Math.round(s/VOICE_FULL*MAX_BRICKS)); }
 {
   const up = new THREE.Vector3(0,1,0), tmp = new THREE.Vector3();
   let brickCursor = 0;
   const make = (ref, isContinent) => {
     const n = ref.usageIndex > 0 ? Math.max(1, Math.round(ref.usageIndex/100*MAX_BRICKS)) : 0;
+    const cap = Math.max(1, n, ...ASKS.map(a => voiceBricks(ref, a.key)));   // instances reserved: enough for the tallest tower this place has in any mode
     const pos = latLonToVec(ref.lat, ref.lon, R, new THREE.Vector3()), normal = pos.clone().normalize();
     const quat = new THREE.Quaternion().setFromUnitVectors(up, normal);
     const dims = isContinent ? CONT_BRICK : BRICK, o = dims.w*0.25;
     const studOffsets = [[-o,-o],[o,-o],[-o,o],[o,o]].map(([x,z]) => tmp.set(x,0,z).applyQuaternion(quat).clone());
-    const t = { ref, isContinent, n, pos, normal, quat, dims, studOffsets, colors: brickColors(ref, n), brickStart: brickCursor, v:0, from:0, to:0, t0:-1, dur:1, hover:false };
-    t.idx = towers.length; brickCursor += n; towers.push(t); ref._tower = t; return t;
+    const t = { ref, isContinent, n, cap, usageN: n, pos, normal, quat, dims, studOffsets, colors: brickColors(ref, n), brickStart: brickCursor, v:0, from:0, to:0, t0:-1, dur:1, hover:false };
+    t.idx = towers.length; brickCursor += cap; towers.push(t); ref._tower = t; return t;
   };
   DATA.countries.forEach(c => make(c,false));
   CONTINENTS.forEach(k => make(CONT[k], true));
@@ -467,7 +473,7 @@ world.add(bricks, studs);
 /* contact discs: a soft dark disc under every tower stands in for a contact shadow (one transparent InstancedMesh, depthWrite off) */
 const CONTACT_EXTRA = 40;   // spare instances (arc end caps)
 const contactGeo = new THREE.CircleGeometry(1, 20); contactGeo.rotateX(-Math.PI/2);
-const contact = new THREE.InstancedMesh(contactGeo, new THREE.MeshBasicMaterial({map:discTex, color:0xffffff, transparent:true, opacity:0.38, depthWrite:false}), towers.length + CONTACT_EXTRA);
+const contact = new THREE.InstancedMesh(contactGeo, new THREE.MeshBasicMaterial({map:discTex, color:0xffffff, transparent:true, opacity:0.3, depthWrite:false}), towers.length + CONTACT_EXTRA);
 contact.frustumCulled = false; contact.renderOrder = 1; world.add(contact);
 { const Z = new THREE.Matrix4().makeScale(0,0,0), black = new THREE.Color(0x000000); for (let i = 0; i < towers.length + CONTACT_EXTRA; i++){ contact.setMatrixAt(i, Z); contact.setColorAt(i, black); } contact.instanceMatrix.needsUpdate = contact.instanceColor.needsUpdate = true; }
 /* imperfection, set once from a seeded PRNG (stable across reloads, never animated): per brick a rotation jitter of ±0.6°
@@ -481,7 +487,7 @@ function seedJitter(t, cap){
   for (let k = 0; k < n; k++){ t.jitRot[k] = (r()*2-1)*JIT_ROT; t.jitOff[k*2] = (r()*2-1)*JIT_OFF; t.jitOff[k*2+1] = (r()*2-1)*JIT_OFF; t.jitLift[k] = r() < 1/PROUD_EVERY ? PROUD_LIFT : 0; t.jitHSL[k*2] = (r()*2-1)*JIT_L; t.jitHSL[k*2+1] = (r()*2-1)*JIT_S; }
   const a = r()*Math.PI*2; t.leanAxis = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)); t.lean = LEAN_MAX*Math.min(1, n/MAX_BRICKS)*(0.4 + 0.6*r());
 }
-towers.forEach(t => seedJitter(t, t.isCity ? CITY_MAX_BRICKS : t.n));
+towers.forEach(t => seedJitter(t, t.isCity ? CITY_MAX_BRICKS : t.cap));
 { // initial colours + zero matrices (every instance, including the reserved city slots)
   const col = new THREE.Color(), Z = new THREE.Matrix4().makeScale(0,0,0);
   for (let i=0;i<towers.total;i++){ bricks.setMatrixAt(i, Z); bricks.setColorAt(i, col.setHex(0x9a948a)); for (let j=0;j<4;j++){ studs.setMatrixAt(i*4+j, Z); studs.setColorAt(i*4+j, col); } }
@@ -489,7 +495,7 @@ towers.forEach(t => seedJitter(t, t.isCity ? CITY_MAX_BRICKS : t.n));
   bricks.instanceColor.needsUpdate = studs.instanceColor.needsUpdate = true;
 }
 const _M = new THREE.Matrix4(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
-const _white = new THREE.Color(0xffffff);
+const _white = new THREE.Color(0xffffff), _dimTo = new THREE.Color(0x6f84b8);   // unselected towers fade towards the plate instead of to black
 const _q = new THREE.Quaternion(), _qr = new THREE.Quaternion(), _ql = new THREE.Quaternion(), _dir = new THREE.Vector3(), _lx = new THREE.Vector3(), _so = new THREE.Vector3(), _Y = new THREE.Vector3(0,1,0);
 const easePlastic = t => { const c1 = 1.04, c3 = c1+1; return 1 + c3*Math.pow(t-1,3) + c1*Math.pow(t-1,2); };   // ease-out with ~4% overshoot that settles
 function writeContact(t){
@@ -499,11 +505,12 @@ function writeContact(t){
 function writeTower(t){
   const {dims} = t, o = dims.w*0.25; let cum = 0;
   _lx.copy(t.leanAxis).applyQuaternion(t.quat);                               // the tower's lean axis in world-local space
-  for (let k=0;k<t.n;k++){
+  const N = t.isCity ? t.n : t.cap;                                             // whole reserved range, so a tower that shrinks below its old count clears up after itself
+  for (let k=0;k<N;k++){
     const i = t.brickStart+k, u = clamp(t.v-k, 0, 1), h = u<=0 ? 0 : u>=1 ? 1 : easePlastic(u);
     if (h <= 0.0001){ _s.set(0,0,0); _M.compose(_p.set(0,0,0), t.quat, _s); bricks.setMatrixAt(i,_M); for (let j=0;j<4;j++) studs.setMatrixAt(i*4+j,_M); continue; }
     const bh = dims.h*h;
-    _ql.setFromAxisAngle(_lx, t.lean*(k/Math.max(1, t.n-1)));                 // cumulative lean
+    _ql.setFromAxisAngle(_lx, t.lean*(k/Math.max(1, N-1)));                 // cumulative lean
     _qr.setFromAxisAngle(_Y, t.jitRot[k]); _q.copy(_ql).multiply(t.quat).multiply(_qr);
     _dir.copy(t.normal).applyQuaternion(_ql);
     _p.copy(t.pos).addScaledVector(_dir, cum + t.jitLift[k]*dims.h);
@@ -515,14 +522,81 @@ function writeTower(t){
   }
   writeContact(t);
 }
-/* focus: when a country is selected, everything else gets a slight black wash. The selected tower keeps its true colours. */
+/* focus: when a country is selected, everything else gets a wash towards the plate colour. The selected tower keeps its true colours. */
 const focus = { set:null, f:0, target:0, applied:undefined };   // f: 0 = nothing dimmed, 1 = others dimmed
 const FOCUS_DIM = 0.28;                                          // brightness multiplier for everything outside the focus
 function setFocus(list){ focus.set = list && list.length ? new Set(list) : null; focus.target = focus.set ? 1 : 0; }
+const CALM = 0xd4694a;   // the simple view shows height only, so every tower is one colour
+/* simple view on or off, or a card expanded: repaint the towers and show the data centres only when they are explained */
+function syncCalm(){
+  dcMesh.visible = dcStuds.visible = !state.calm || state.more;
+  for (const t of towers) paintTower(t);
+  bricks.instanceColor.needsUpdate = studs.instanceColor.needsUpdate = true;
+}
+/* the dropped figure (js/figure.js): lands beside a country's tower; the dots ripple when it touches down */
+const figure = createFigure(world, R);
+function landFigure(ref){
+  const others = towers.filter(o => o !== ref._tower && o.v > 0.05 && !o.isContinent).map(o => o.pos), h = clamp((view.tDist - 1)*(isNarrow() ? 0.11 : 0.17), 0.04, 0.16);
+  figure.drop(ref._tower, others, h, performance.now(), landFx.still, isNarrow()); landFx.wait = landFx.still ? 0 : figure.LAND_MS/1000;
+}
 function paintTower(t){
   const inFocus = !focus.set || focus.set.has(t), mul = inFocus ? 1 : lerp(1, FOCUS_DIM, focus.f);
   const hoverTint = t.hover && !(state.selected && state.selected._tower === t) ? 0.28 : 0;
-  for (let k=0;k<t.n;k++){ const i=t.brickStart+k; _c.setHex(t.colors[k]).offsetHSL(0, t.jitHSL[k*2+1], t.jitHSL[k*2]); if (hoverTint) _c.lerp(_white, hoverTint); _c.multiplyScalar(mul); bricks.setColorAt(i,_c); for (let j=0;j<4;j++) studs.setColorAt(i*4+j,_c); }
+  const N = t.isCity ? t.n : t.cap, last = t.colors[t.colors.length-1] ?? 0x9a948a;
+  for (let k=0;k<N;k++){ const i=t.brickStart+k; _c.setHex(state.calm && !t.isCity ? CALM : t.colors[k] ?? last).offsetHSL(0, t.jitHSL[k*2+1], t.jitHSL[k*2]); if (hoverTint) _c.lerp(_white, hoverTint); if (mul < 1) _c.lerp(_dimTo, Math.min(1, (1-mul)*1.2)); bricks.setColorAt(i,_c); for (let j=0;j<4;j++) studs.setColorAt(i*4+j,_c); }
+}
+/* Land dots react to a selection: a ripple leaves the chosen country, the dots it reaches break formation, swirl past each other and
+   settle back where they were, while dots far from it fade towards the plate. All in the vertex shader (12,000 dots, no per-frame matrix
+   writes). Two slots, so switching country lets the old ripple finish while the new one starts. Reduced motion: only the fade. */
+const landFx = { slots: [0,1].map(() => ({ c: new THREE.Vector4(0,1,0,0.2), t: 99, f: 0 })), cur: 0, ref: null, still: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  u: { uC:{ value:[new THREE.Vector4(0,1,0,.2), new THREE.Vector4(0,1,0,.2)] }, uT:{ value:[99,99] }, uF:{ value:[0,0] }, uDim:{ value:new THREE.Color(0x4a6296) }, uM:{ value:new THREE.Vector4(0,1,0,.2) }, uMs:{ value:0 }, uNow:{ value:0 } } };
+landDots.material.onBeforeCompile = sh => {
+  Object.assign(sh.uniforms, landFx.u);
+  sh.vertexShader = sh.vertexShader.replace("#include <common>", `#include <common>
+    uniform vec4 uC[2]; uniform float uT[2]; uniform float uF[2]; uniform vec4 uM; uniform float uMs; uniform float uNow; varying float vFade;
+    float h1(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7)))*43758.5453); }`)
+  .replace("#include <project_vertex>", `
+    vec4 mvPosition = instanceMatrix * vec4(transformed, 1.0);
+    vec3 p0 = instanceMatrix[3].xyz, n0 = normalize(p0), off = vec3(0.0); float lit = 0.0, sel = 0.0, grow = 0.0;
+    for (int i = 0; i < 2; i++){
+      vec3 c = uC[i].xyz; float ang = acos(clamp(dot(n0, c), -1.0, 1.0)), rad = uC[i].w;
+      float rnd = h1(n0*91.7), tl = uT[i] - ang*1.1 - rnd*0.25;                                   // the ripple travels outwards; each dot also has its own small delay
+      float e = smoothstep(0.0, 0.45, tl)*(1.0 - smoothstep(0.45, 1.9, tl)), reach = exp(-ang*0.56/rad);
+      vec3 out1 = c - n0*dot(c, n0); out1 = length(out1) > 1e-4 ? -normalize(out1) : vec3(0.0);     // away from the country, along the surface
+      vec3 side = cross(n0, out1); float a = rnd*6.2831 + tl*2.6;
+      off += e*reach*(out1*(0.020 + 0.030*cos(a)) + side*(0.026 + 0.030*sin(a)));
+      grow += e*reach*(rnd - 0.35)*0.7;
+      lit = max(lit, uF[i]*(1.0 - smoothstep(rad*0.75, rad*1.9, ang))); sel = max(sel, uF[i]);
+    }
+    if (uMs > 0.001){                                                                              // the cursor: dots lean out of its way and drift a little while it is near
+      vec3 d = n0 - uM.xyz; float q = length(d)/uM.w, k = uMs*exp(-q*q*2.2), ph = h1(n0*91.7)*6.2831 + uNow*1.7;
+      off += k*uM.w*(d/max(length(d), 1e-4)*0.09*smoothstep(0.0, 0.3, q) + (cross(n0, vec3(0.0,1.0,0.0))*cos(ph) + cross(n0, cross(n0, vec3(0.0,1.0,0.0)))*sin(ph))*0.035); grow += k*0.3;
+    }
+    vec3 p1 = normalize(p0 + off)*length(p0);
+    mvPosition.xyz = p1 + (mvPosition.xyz - p0)*(1.0 + grow + lit*0.22);
+    vFade = sel*(1.0 - lit);
+    mvPosition = modelViewMatrix * mvPosition; gl_Position = projectionMatrix * mvPosition;`);
+  sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 uDim; varying float vFade;")
+    .replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, uDim, vFade*0.62);");
+};
+landDots.material.needsUpdate = true;
+function stepLand(dt){   // once per frame; watches the selection so nothing else has to call it
+  const ref = state.selected || state.selectedDC || null, fx = landFx;
+  if (ref !== fx.ref){
+    const prev = fx.slots[fx.cur];
+    if (ref){ fx.cur = 1 - fx.cur; const s = fx.slots[fx.cur]; if (ref._tower) _dir.copy(ref._tower.pos).normalize(); else latLonToVec(ref.lat, ref.lon, 1, _dir); s.c.set(_dir.x, _dir.y, _dir.z, ref._tower && ref._tower.isContinent ? 0.55 : 0.2); s.t = fx.still ? 99 : -(fx.wait || 0); fx.wait = 0; s.f = 0; }
+    else if (!fx.still) prev.t = 0;                                               // closing a card: one last ripple as the map comes back
+    fx.ref = ref;
+  }
+  // where the cursor's ray meets the globe, followed with a slight lag so the dots flow after it (mouse only; the touched area scales with zoom)
+  let near = 0;
+  if (!fx.still && !dragging && mouseX >= 0 && lastPointerType !== "touch" && document.elementFromPoint(mouseX, mouseY) === canvas){
+    _ndc.set((mouseX-VX)/VW*2-1, -((mouseY-VY)/VH*2-1)); _ray.setFromCamera(_ndc, camera); _qInv.copy(world.quaternion).invert();
+    _rl.origin.copy(_ray.ray.origin).applyQuaternion(_qInv); _rl.direction.copy(_ray.ray.direction).applyQuaternion(_qInv);
+    if (_rl.intersectSphere(_sphere, _hp)){ near = 1; _hp.normalize(); const m = fx.u.uM.value, w = Math.max(0.05, 0.065*(camera.position.length()-1)); if (fx.u.uMs.value < 0.02) m.set(_hp.x, _hp.y, _hp.z, w); const g = Math.min(1, dt*9); _dir.set(lerp(m.x,_hp.x,g), lerp(m.y,_hp.y,g), lerp(m.z,_hp.z,g)).normalize(); m.set(_dir.x, _dir.y, _dir.z, w); }
+  }
+  fx.u.uMs.value = lerp(fx.u.uMs.value, near, Math.min(1, dt*5)); fx.u.uNow.value += dt;
+  fx.slots.forEach((s, i) => { s.t = Math.min(99, s.t + dt); s.f = lerp(s.f, ref && i === fx.cur ? 1 : 0, fx.still ? 1 : Math.min(1, dt*3)); fx.u.uC.value[i].copy(s.c); fx.u.uT.value[i] = s.t; fx.u.uF.value[i] = s.f; });
 }
 function setTowerTint(t, bright){ t.hover = !!bright; paintTower(t); bricks.instanceColor.needsUpdate = studs.instanceColor.needsUpdate = true; }
 function stepFocus(dt){
@@ -531,7 +605,7 @@ function stepFocus(dt){
   focus.applied = focus.set;
   for (const t of towers) paintTower(t);
   bricks.instanceColor.needsUpdate = studs.instanceColor.needsUpdate = true;
-  const wash = lerp(1, 0.55, focus.f); landDots.material.color.setScalar(wash);          // land dots and data centres get the same slight wash
+  const wash = lerp(1, 0.55, focus.f);           // land dots and data centres get the same slight wash
   focus.dcMul = lerp(1, 0.6, focus.f); dcMesh.material.color.setScalar(focus.dcMul);
 }
 function animateTower(t, target, dur, delay, now){ t.from = t.v; t.to = target; t.t0 = now + (delay||0); t.dur = dur; }
@@ -656,13 +730,23 @@ function showCities(c){
   });
   bricks.instanceColor.needsUpdate = studs.instanceColor.needsUpdate = true;
 }
+/* rebuild every tower for a request (key) or back to usage (null): new brick counts and colours, then animate to them */
+function setVoiceTowers(key){
+  for (const t of towers){
+    if (t.isCity) continue;
+    t.n = key ? voiceBricks(t.ref, key) : t.usageN;
+    t.colors = key ? Array(t.n).fill(askOf(key).color) : brickColors(t.ref, t.n);
+    paintTower(t);
+  }
+  bricks.instanceColor.needsUpdate = studs.instanceColor.needsUpdate = true; tipKey = null;
+}
 function retarget(dur, stagger){
   const now = performance.now();
   towers.forEach((t,i) => { const tgt = targetBricks(t); if (Math.abs(tgt - t.v) > 1e-3) animateTower(t, tgt, dur, stagger ? (i%13)*35 : 0, now); });
 }
 
 /* selection ring */
-const ring = new THREE.Mesh(new THREE.RingGeometry(1, 1.08, 48), new THREE.MeshBasicMaterial({color:0xece7dc, transparent:true, opacity:0.9, side:THREE.DoubleSide, depthWrite:false}));
+const ring = new THREE.Mesh(new THREE.RingGeometry(1, 1.08, 48), new THREE.MeshBasicMaterial({color:0xead09a, transparent:true, opacity:0.9, side:THREE.DoubleSide, depthWrite:false}));
 ring.geometry.rotateX(-Math.PI/2); ring.visible = false; world.add(ring);
 function placeRingAt(pos, quat, r){ ring.visible = true; ring.position.copy(pos).multiplyScalar(1.003); ring.quaternion.copy(quat); ring.scale.set(r,r,r); ring.userData.base = r; ring.userData.t0 = performance.now(); }
 function placeRing(t){
@@ -693,8 +777,14 @@ function zoomAt(factor, px, py){
   view.tPanX = clamp(view.tPanX + (px-cx)*(d0-d1)/F, -lim, lim); view.tPanY = clamp(view.tPanY - (py-cy)*(d0-d1)/F, -lim, lim);
 }
 const isNarrow = () => window.matchMedia("(max-width:900px) and (orientation:portrait), (max-width:600px)").matches;   // phones: bottom sheet layout
+const panelShown = () => !state.calm || document.body.classList.contains("hascard");
+const off = { x:0, y:0 }, offTo = { x:0, y:0 };                               // the globe glides aside when a card opens instead of jumping
+function stepOffset(dt){
+  if (Math.abs(off.x - offTo.x) + Math.abs(off.y - offTo.y) < 0.3) return;
+  const k = Math.min(1, dt*5); off.x = lerp(off.x, offTo.x, k); off.y = lerp(off.y, offTo.y, k); camera.setViewOffset(VW, VH, off.x, off.y, VW, VH);
+}
 function panelWidth(){
-  if (isNarrow()) return 0;
+  if (isNarrow() || !panelShown()) return 0;
   if (document.body.classList.contains("pcol")) return 60+48;
   const w = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--panel-w")) || 420;
   return w + 48;
@@ -709,14 +799,15 @@ function resize(){
   if (nowNarrow && !wasNarrow) $("#panel").classList.add("strip");
   if (!nowNarrow && wasNarrow) $("#panel").classList.remove("strip");
   wasNarrow = nowNarrow;
-  const pw = panelWidth();
+  const pw = panelWidth(), shown = panelShown();
   renderer.setSize(W, H, false);
   camera.aspect = W/H; camera.updateProjectionMatrix();
   arcsCtl.setResolution(W, H);
   // centre the globe in the main area: the viewport minus the side panel; on phones with the sheet open, the area above the sheet
-  const sheetOpen = nowNarrow && !$("#panel").classList.contains("strip");
+  const sheetOpen = nowNarrow && shown && !$("#panel").classList.contains("strip");
   const sheetH = sheetOpen ? Math.min(H*0.8, $("#panel").offsetHeight + 10) : 0;   // centre the globe in the strip of screen above the open sheet
-  camera.setViewOffset(W, H, pw/2, sheetH/2, W, H);
+  offTo.x = pw/2; offTo.y = sheetH/2; if (!state.built || landFx.still){ off.x = offTo.x; off.y = offTo.y; }
+  camera.setViewOffset(W, H, off.x, off.y, W, H);
   const aspect = Math.max(0.3, (W-pw)/H), fitDist = (nowNarrow ? 1.3 : 1.42)/(Math.tan(camera.fov*deg/2)*Math.min(1, aspect));
   const wasMax = Math.abs(view.tDist - view.maxDist) < 1e-3;
   view.maxDist = Math.max(2.4, fitDist);
@@ -790,7 +881,7 @@ function castAt(px, py){
     const dc = DATA.datacentres[i];
     _hb.copy(dc._pos); _ht.copy(dc._pos).addScaledVector(_hp.copy(dc._pos).normalize(), DC_BRICK.h);
     const reach = DC_BRICK.w*0.75;
-    if (_rl.distanceSqToSegment(_hb, _ht) > reach*reach) continue;
+    if (!dcMesh.visible || _rl.distanceSqToSegment(_hb, _ht) > reach*reach) continue;
     const d = brickHitDist(dcMesh, i, 0);
     if (d < bestD){ bestD = d; best = {type:"dc", d:dc}; }
   }
@@ -905,11 +996,13 @@ window.addEventListener("keydown", e => {
   if (e.target.tagName === "INPUT") return;
   const step = 6*deg, ps = 40;
   if (e.key === "Escape"){ select(null); }
-  else if (e.key === "/"){ searchEl.focus(); searchEl.select(); }
+  else if (e.key === "/"){ if (state.calm) setExplore(true); searchEl.focus(); searchEl.select(); }
+  else if (state.calm && /^[tpdvr]$/i.test(e.key)) return;                      // these switch things that are only on screen in the full view
   else if (e.key === "t" || e.key === "T"){ toggleTicker(); }
   else if (e.key === "u" || e.key === "U"){ eggs.launch(); }
   else if (e.key === "p" || e.key === "P"){ setLayer(state.layer === "power" ? "none" : "power"); }
   else if (e.key === "d" || e.key === "D"){ setLayer(state.layer === "data" || state.layer === "dataShare" ? "none" : "data"); }
+  else if (e.key === "v" || e.key === "V"){ setVoices(state.voices ? null : "access"); }
   else if (e.key === "s" || e.key === "S"){ sfx.set(!sfx.on); if (sfx.on) sfx.pin(); }
   else if (e.key === "r" || e.key === "R"){ setRoutes(!routesOn); }
   else if (e.shiftKey && e.key.startsWith("Arrow")){ panBy(e.key==="ArrowLeft"?-ps:e.key==="ArrowRight"?ps:0, e.key==="ArrowUp"?-ps:e.key==="ArrowDown"?ps:0); touchUI(); }
@@ -941,6 +1034,7 @@ function showTip(hit, x, y){
     if (hit.type === "tower"){
       const r = hit.t.ref;
       if (r.isCity) tip.innerHTML = `<b>${r.name}</b><span>${r.country.name} · usage index <em>${Math.round(r.usageIndex)}</em> · <em>${r.rel.toFixed(1)}×</em> national average · ≈<em>${fmtM(r.activeUsers)}</em> users</span>`;
+      else if (state.voices){ const s = askShare(r, state.voices); tip.innerHTML = `<b>${r.name}</b><span>${s == null ? "no published breakdown" : `<em>${Math.round(s)}%</em> ${askOf(state.voices).did} · <em>${r.voices.n.toLocaleString("en")}</em> interviewed`}</span>`; }
       else tip.innerHTML = `<b>${r.name}</b><span>usage index <em>${r.usageIndex.toFixed(r.isContinent?1:0)}</em> · active users <em>${fmtM(r.activeUsers)}</em>${r.isContinent?` · ${r.countries} countries shown`:""}</span>${hz ? `<span class="hz">Top of the tower, showing over the horizon</span>` : ""}${lastPointerType === "touch" ? "" : `<span class="cta">click for the full story</span>`}`;
     } else {
       tip.innerHTML = `<b>${hit.d.name}</b><span>${OPERATOR_LABEL[hit.d.operator]} data centre · ${hit.d.city}</span>${lastPointerType === "touch" ? "" : `<span class="cta">click for details</span>`}`;
@@ -1102,7 +1196,7 @@ export {
   renderer, scene, camera, world, canvas,
   R, MAX_BRICKS, DC_BRICK, CITY_BRICK, CITY_SLOTS,
   LAYERS, setLayer, setPowerMap, landDots, dcMesh,
-  towers, cityTowers, bricks, studs, brickColors, targetBricks, animateTower, stepTowers, stepFocus, setFocus, setTowerTint, focus, retarget,
+  towers, cityTowers, bricks, studs, brickColors, targetBricks, animateTower, stepTowers, stepFocus, setFocus, setTowerTint, focus, retarget, setVoiceTowers, stepLand, stepOffset, syncCalm, landFigure, figure,
   cityObjects, showCities, clearArcs, showArcs, stepArcs, stepSky, fireShootingStar, shooting, ring, placeRing, placeRingAt,
   applyView, panBy, zoomAt, isNarrow, panelWidth, measureCanvas, resize, fitDistFor, flyTo,
   toScreen, castAt, hitTest, endPointer, dragging, lastPointerType, markSelected, stepHover, showTip, setHover,

@@ -6,6 +6,7 @@ import { $, clamp, lerp, deg } from "./util.js";
 import { state, view } from "./state.js";
 import { DATA } from "./model.js";
 import { intro, threeReady } from "./intro.js";
+import { stepDrop } from "./drop.js";
 import { readUrlState } from "./urlState.js";
 
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -30,8 +31,9 @@ let app = null;              // { select, showTab, searchEl, syncSheet, isNarrow
 function runPending(){
   if (!app || !intro.pending) return;
   const p = intro.take();
-  if (p.select){ const c = DATA.countries.find(x => x.iso === p.select); if (c){ app.showTab("usage"); app.select(c); } }
-  else if (p.search){ if (app.isNarrow()){ $("#panel").classList.remove("strip"); app.syncSheet(); } app.searchEl.focus(); }
+  if (p.drop) app.dropMe(null, p.first);
+  else if (p.select){ const c = DATA.countries.find(x => x.iso === p.select); if (c){ app.showTab("usage"); app.select(c); } }
+  else if (p.search){ app.setExplore(true); if (app.isNarrow()){ $("#panel").classList.remove("strip"); app.syncSheet(); } app.searchEl.focus(); }
 }
 intro.onAction(runPending);
 
@@ -41,14 +43,16 @@ intro.onAction(runPending);
 await threeReady;   // started by js/intro.js as soon as the overlay was wired
 const [S, P] = await Promise.all([import("./scene.js"), import("./panel.js")]);
 const { renderer, scene, camera, towers, targetBricks, animateTower, stepTowers, stepFocus, eggs, applyView, stepHover, ring, stepArcs, updateCompass, resize, isNarrow } = S;
-const { select, showTab, syncSheet, searchEl, tickCounters } = P;
-app = { select, showTab, searchEl, syncSheet, isNarrow };
+const { select, setExplore, dropMe, showTab, syncSheet, searchEl, tickCounters } = P;
+app = { select, setExplore, dropMe, showTab, searchEl, syncSheet, isNarrow };
 if (new URLSearchParams(location.search).has("debug")) window.__exhibit = { scene: S, panel: P, state, view, DATA };   // test hook for tools/ (perf profile, view screenshots)
 /* deep links: ?layer= and ?tab= apply as soon as the scene is ready; ?country= opens that card (and skipped the intro) */
 function applyUrlState(){
   const u = readUrlState();
+  if (u.explore || u.voices || (u.tab && u.tab !== "usage") || (u.layer && u.layer !== "none")) setExplore(true);   // links into the full view open it
   if (u.layer && u.layer !== "none") S.setLayer(u.layer, true);
   if (u.tab && ["usage", "spend", "access", "key"].includes(u.tab)) showTab(u.tab);
+  if (u.voices) P.setVoices(u.voices, true);
   const c = u.country && DATA.countries.find(x => x.iso === u.country);
   if (c && !intro.pending) select(c);
 }
@@ -65,7 +69,7 @@ function frame(now){
   if (fpsN < 60){ fpsAcc += (now - (frame.prev || now)); frame.prev = now; if (++fpsN === 60 && fpsAcc/59 > 1000/50 && S.quality.tier === "high" && !S.quality.forced) S.setQuality("low"); }
   // build-up on first frames
   if (!state.built){ state.built = true; towers.forEach((t,i) => { const tgt = targetBricks(t); if (tgt>0) animateTower(t, tgt, 1700, 250 + (i%17)*45 + (i*7%5)*30, now); }); setTimeout(()=>$("#hint").classList.add("show"), 2600); }
-  stepTowers(now); stepFocus(dt); eggs.step(now, dt);
+  stepTowers(now); stepFocus(dt); S.stepLand(dt); S.stepOffset(dt); S.figure.step(now); stepDrop(now, S.dragging); eggs.step(now, dt);
   // orbit: inertia, auto-rotate after 3 s idle (not when the visitor prefers reduced motion), smoothing
   const hasSel = !!(state.selected || state.selectedDC);
   if (hasSel && now - view.lastInteract > 90000) select(null);
@@ -98,5 +102,5 @@ function frame(now){
 /* init */
 window.addEventListener("resize", () => { resize(); syncSheet(); });
 if (isNarrow()) $("#panel").classList.add("strip");
-resize(); syncSheet(); applyView();
+resize(); syncSheet(); applyView(); S.syncCalm();
 requestAnimationFrame(frame);

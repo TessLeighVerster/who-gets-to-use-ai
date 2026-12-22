@@ -3,19 +3,19 @@
    (--c-anthropic … --c-local, --o-aws … --o-other); CSS_TOKENS mirrors the rest of its :root block. */
 export const PROVIDERS = ["anthropic","openai","google","meta","mistral","deepseek","local"];
 export const PROVIDER_LABEL = {anthropic:"Anthropic",openai:"OpenAI",google:"Google",meta:"Meta",mistral:"Mistral",deepseek:"DeepSeek",local:"Local / other"};
-/* Painted-block palette (after the stacked painted-wood reference): chalky, lighter tones, warm cream instead of white, a warm
+/* Poster palette, picked to read on the cobalt globe and (as outlined swatches) on the cream panel: coral, cream, sky, lilac, a warm
    mid-grey for Local / other; each hue stays distinct from its neighbours. Checked side by side (legend vs tower) and under a deuteranopia simulation: tools/palette-check.mjs. */
-export const PROVIDER_COLOR = {anthropic:0xe08a6a,openai:0xefe9d6,google:0x5b8fd6,meta:0x8e66b8,mistral:0xf08a4a,deepseek:0x5cc4ad,local:0xa09a8e};
+export const PROVIDER_COLOR = {anthropic:0xd4694a,openai:0xf4f0e6,google:0x9cc3e0,meta:0xb3a3d6,mistral:0xe5a565,deepseek:0x5cc4ad,local:0xa8a294};
 export const OPERATORS = ["aws","microsoft","google","meta","oracle","other"];
 export const OPERATOR_LABEL = {aws:"AWS",microsoft:"Microsoft",google:"Google",meta:"Meta",oracle:"Oracle",other:"Other"};
-export const OPERATOR_COLOR = {aws:0xe6b04a,microsoft:0x8fb85a,google:0x5b8fd6,meta:0x8e66b8,oracle:0xe0655a,other:0xe08cd8};
+export const OPERATOR_COLOR = {aws:0xead09a,microsoft:0xa9c47f,google:0x9cc3e0,meta:0xb3a3d6,oracle:0xe0655a,other:0xe3a9bf};
 export const CONTINENT_COLOR = {"North America":"#f4c76b","Europe":"#e8a862","Asia":"#c7a2ff","Oceania":"#7fd6c2","South America":"#8fb8ff","Africa":"#f08a8a"};
 
 /* Mirror of the design tokens declared on :root in styles.css. styles.css is the source of truth; this copy is for
    scripts that draw with the same colours (canvas, SVG) without reading computed styles. Keep the two in step. */
 export const CSS_TOKENS = {
-  bg:"#22252d", panel:"rgba(32,34,42,0.72)", line:"rgba(255,255,255,0.08)", fill:"rgba(120,120,128,0.22)", fillStrong:"rgba(255,255,255,0.14)",
-  text:"#f5f5f7", muted:"rgba(245,245,247,0.6)", accent:"#f5f5f7", accentDim:"rgba(255,255,255,0.10)", panelW:420,
-  shadow:"0 12px 40px rgba(0,0,0,.38)", ease:"cubic-bezier(.22,.8,.3,1)",
-  font:'-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif'
+  bg:"#4f6a9f", panel:"#f4f0e6", line:"#d3ccbd", fill:"#e6e0d2", fillStrong:"#22252d",
+  text:"#22252d", muted:"#4b4940", accent:"#22252d", accentDim:"rgba(255,255,255,0.10)", panelW:420,
+  shadow:"none", ease:"cubic-bezier(.22,.8,.3,1)", cream:"#f4f0e6", yellow:"#ead09a", coral:"#d4694a",
+  font:'"Archivo",Helvetica,Arial,sans-serif'
 };

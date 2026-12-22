@@ -7,10 +7,13 @@ import { DATA, CONTINENTS, YEARS, PROMPTS_PER_SECOND } from "./model.js";
 import { state, view, COARSE, TAP } from "./state.js";
 import { sfx } from "./sfx.js";
 import { detectCountry } from "./geo.js";
-import { shareCountry, toast } from "./shareCard.js";
+import { shareCountry, shareDrop, toast } from "./shareCard.js";
 import { writeUrlState } from "./urlState.js";
+import { startDrop, oddsOf } from "./drop.js";
+import { placeName } from "./cardTemplate.js";
 import { track, trackCountry } from "./analytics.js";
-import { MAX_BRICKS, DC_BRICK, CITY_BRICK, CITY_SLOTS, cityTowers, brickColors, cityObjects, showCities, setFocus, setTowerTint, clearArcs, showArcs, placeRing, placeRingAt, flyTo, fitDistFor, isNarrow, resize, setMode, markSelected, retarget, setDCFocus } from "./scene.js";
+import { MAX_BRICKS, DC_BRICK, CITY_BRICK, CITY_SLOTS, cityTowers, brickColors, cityObjects, showCities, setFocus, setTowerTint, clearArcs, showArcs, placeRing, placeRingAt, flyTo, fitDistFor, isNarrow, resize, setMode, markSelected, retarget, setDCFocus, setVoiceTowers, setLayer, syncCalm, landFigure, figure } from "./scene.js";
+import { ASKS, askOf, askShare, VOICE_FULL, voicesHeadHTML, voicesCardHTML } from "./voices.js";
 
 if (COARSE){ const sub = $("#v-usage p.sub"); sub.textContent = sub.textContent.replace("Click", "Tap"); }
 
@@ -23,7 +26,8 @@ const MY_ISO = detectCountry(new Set(DATA.countries.map(c => c.iso)));
 const topCountry = () => DATA.countries.reduce((a, b) => (b.usageIndex > a.usageIndex ? b : a), DATA.countries[0]);
 const estSpan = (c, field, html) => (c.provenance && c.provenance[field] && c.provenance[field].estimated) ? `<span class="est" title="Modelled estimate, not a sourced figure">${html}<sup>est.</sup></span>` : html;
 /* legend */
-$("#lg-prov").innerHTML = PROVIDERS.map(p => `<li data-prov="${p}" title="Show the top countries for ${PROVIDER_LABEL[p]}"><i class="sw" style="background:${hexCss(PROVIDER_COLOR[p])}"></i>${PROVIDER_LABEL[p]}</li>`).join("");
+const legendHTML = () => PROVIDERS.map(p => `<li data-prov="${p}" title="Show the top countries for ${PROVIDER_LABEL[p]}"><i class="sw" style="background:${hexCss(PROVIDER_COLOR[p])}"></i>${PROVIDER_LABEL[p]}</li>`).join("");
+$("#lg-prov").innerHTML = legendHTML();
 $("#lg-op").innerHTML = OPERATORS.map(o => `<li><i class="sw dc" style="background:${hexCss(OPERATOR_COLOR[o])};color:${hexCss(OPERATOR_COLOR[o])}"></i>${OPERATOR_LABEL[o]}</li>`).join("");
 
 /* phones: the sheet slides up under the finger when a tower is tapped, so a second quick tap would land on a tab or a row and send the user elsewhere; the sheet ignores taps for its first half second */
@@ -31,7 +35,7 @@ let sheetOpenedAt = -1e9;
 function openSheet(){ const p = $("#panel"); if (isNarrow() && p.classList.contains("strip")) sheetOpenedAt = performance.now(); p.classList.remove("strip"); }
 $("#panel").addEventListener("click", e => { if (isNarrow() && performance.now() - sheetOpenedAt < 600){ e.stopPropagation(); e.preventDefault(); } }, true);
 /* tabs */
-function syncSheet(){ const open = isNarrow() && !$("#panel").classList.contains("strip"); document.body.classList.toggle("sheet-open", open); resize(); }
+function syncSheet(){ const open = isNarrow() && (!state.calm || document.body.classList.contains("hascard")) && !$("#panel").classList.contains("strip"); document.body.classList.toggle("sheet-open", open); resize(); }
 function showTab(name){
   if (name !== state.tab) track("tab-" + name);
   state.tab = name; writeUrlState({ tab: name });
@@ -124,7 +128,40 @@ $("#collapse").addEventListener("click", () => {
 /* usage tab */
 const rowHTML = (c, i, val, max, cls) => `<li class="row ${cls||""}" data-iso="${c.iso}"><span class="rk">${i+1}</span><span class="nm">${c.name}<span class="bar"><i style="transform:scaleX(${(val/max).toFixed(3)})"></i></span></span><span class="v">${Math.round(val)}</span></li>`;
 const TOP_N = 10;
+function renderVoicesList(){
+  const a = askOf(state.voices), has = DATA.countries.filter(c => c.voices).sort((x, y) => askShare(y, a.key) - askShare(x, a.key)), none = DATA.countries.filter(c => !c.voices);
+  $("#usageHead").textContent = a.q; $("#usageSub").textContent = `Share of the Claude users interviewed in each country. ${TAP} a row to hear more.`; $("#filterBar").hidden = true;
+  $("#voicesHead").innerHTML = voicesHeadHTML(a.key);
+  $("#usageList").innerHTML = has.map((c, i) => rowHTML(c, i, askShare(c, a.key), VOICE_FULL).replace(/(<span class="v">\d+)/, "$1%")).join("") +
+    none.map(c => `<li class="row low" data-iso="${c.iso}"><span class="rk">–</span><span class="nm">${c.name}</span><span class="v">no data</span></li>`).join("");
+  runSearch();
+}
+/* Usage ↔ Voices. key: one of ASKS, or null for usage. The open country card, if any, is re-rendered in the new mode. */
+const TITLE_P = $("#title .full"), USAGE_TITLE = TITLE_P.textContent;
+function setVoices(key, quiet){
+  key = askOf(key) ? key : null;
+  if (key === state.voices) return;
+  if (key) track("voices-" + key);
+  if (state.providerFilter) setProviderFilter(null);
+  if (key && state.selectedDC) select(null, true);
+  state.voices = key; writeUrlState({ voices: key });
+  document.body.classList.toggle("voices", !!key);
+  document.querySelectorAll("#modeSeg button").forEach(b => { const on = (b.dataset.view === "voices") === !!key; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+  document.querySelectorAll("#asks button").forEach(b => { const on = b.dataset.ask === key; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+  $('.tab[data-tab="usage"]').textContent = key ? "Voices" : "Usage";
+  TITLE_P.textContent = key ? `Anthropic interviewed 490,074 Claude users. Towers show the share who ${askOf(key).did}.` : USAGE_TITLE;
+  setVoiceTowers(key);
+  if (key) renderVoicesList(); else { $("#voicesHead").innerHTML = ""; renderUsageList(); }
+  const sel = state.selected;
+  if (sel) select(sel); else { if (key && state.tab !== "usage"){ const strip = $("#panel").classList.contains("strip"); showTab("usage"); if (strip && isNarrow()){ $("#panel").classList.add("strip"); syncSheet(); } } retarget(900, true); }
+  if (!quiet) sfx.toggle();
+}
+const drawAsks = () => { $("#asks").innerHTML = `<h4>What people asked for</h4><div>${ASKS.map(a => `<button data-ask="${a.key}" aria-pressed="false"><i class="sw" style="background:${hexCss(a.color)}"></i>${a.label}</button>`).join("")}</div>`; document.querySelectorAll("#asks button").forEach(b => { const on = b.dataset.ask === state.voices; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }); };
+drawAsks();
+$("#asks").addEventListener("click", e => { const b = e.target.closest("[data-ask]"); if (b) setVoices(b.dataset.ask); });
+$("#modeSeg").addEventListener("click", e => { const b = e.target.closest("[data-view]"); if (b) setVoices(b.dataset.view === "voices" ? (state.voices || "access") : null); });
 function renderUsageList(){
+  if (state.voices) return renderVoicesList();
   const p = state.providerFilter;
   if (!p){
     const sorted = [...DATA.countries].sort((a,b)=>b.usageIndex-a.usageIndex);
@@ -140,6 +177,7 @@ function renderUsageList(){
   runSearch();
 }
 function setProviderFilter(p){
+  if (p && state.voices) setVoices(null, true);
   state.providerFilter = p || null;
   state.providerTop = p ? new Set([...DATA.countries].sort((a,b)=>(b.providerShare[p]||0)-(a.providerShare[p]||0)).slice(0, TOP_N)) : null;
   document.querySelectorAll("li[data-prov]").forEach(li => li.classList.toggle("on", li.dataset.prov === p));
@@ -153,8 +191,9 @@ $("#filterClear").addEventListener("click", () => setProviderFilter(null));
 /* page share: the native share sheet with the site link where there is one; otherwise copy the link */
 $("#siteShare").addEventListener("click", async () => {
   track("share-site");
-  const url = "https://whogetstobuildwithai.com/" + (state.selected && !state.selected.isContinent ? "c/" + state.selected.iso + "/" : ""), title = "Who gets to build with AI?";
-  const text = state.selected && !state.selected.isContinent ? `Here's where ${state.selected.name} stands on AI access. See yours:` : "A Lego globe of who gets to build with AI. Every tower is a country.";
+  const V = state.voices, iso = state.selected && !state.selected.isContinent ? state.selected.iso : null;
+  const url = "https://whogetstobuildwithai.com/" + (V ? `?${iso ? `country=${iso}&` : ""}voices=${V}` : state.selected && !state.selected.isContinent ? "c/" + state.selected.iso + "/" : ""), title = "Who gets to build with AI?";
+  const text = V ? "What Claude users around the world asked Anthropic for, as a brick globe." : state.selected && !state.selected.isContinent ? `Here's where ${state.selected.name} stands on AI access. See yours:` : "A brick globe of who gets to build with AI. Every tower is a country.";
   if (navigator.share){ try { await navigator.share({ title, text, url }); return; } catch (e){ if (e && e.name === "AbortError") return; } }
   try { await Promise.race([navigator.clipboard.writeText(url), new Promise((_, rej) => setTimeout(() => rej(new Error("clipboard timeout")), 1500))]); toast(`Link copied: ${url}`); }
   catch (_){ toast(url); }
@@ -229,8 +268,36 @@ function cardHTML(r){
     <div class="stats">${stats.map(([n,u,l]) => `<div class="stat"><div class="n">${n}<small>${u}</small></div><div class="l">${l}</div></div>`).join("")}</div>
     ${facts}<div class="actions">${actions}</div>`;
 }
+/* the short card: three facts, each beside a country the visitor knows. Used in the simple view, and after a drop. */
+function briefHTML(r){
+  const dropped = state.drop === r, top = topCountry(), home = DATA.countries.find(c => c.iso === MY_ISO), o = home && home !== r ? home : top !== r ? top : DATA.countries.find(c => c.iso === "ZA");
+  const fact = (field, v, label) => `<li><b>${estSpan(r, field, v(r))}</b><span>${label}<small>${o.name}: ${estSpan(o, field, v(o))}</small></span></li>`;
+  return `<div class="top"><div>${dropped ? `<div class="kicker">You’ve been dropped into</div>` : ""}<h2>${r.name}</h2><div class="cont">${dropped ? `About 1 in ${fmtInt(oddsOf(r))} people on this globe live here.${home === r ? " And so do you." : home ? ` Your real country is ${placeName(home)}.` : ""}` : home === r ? "Your country" : r.continent}</div></div><button class="x" id="closeCard" aria-label="Close">×</button></div>
+    <ul class="three${dropped ? " reveal" : ""}">${fact("subscriptionShareOfIncome", c => c.subscriptionShareOfIncome + "%", "of monthly GDP per person for a $20 AI plan")}${fact("internetPenetration", c => Math.round(c.internetPenetration*100) + "%", "of people are online")}${fact("usageIndex", c => c.usageIndex < 10 ? c.usageIndex.toFixed(1) : String(Math.round(c.usageIndex)), "out of 100 for AI use per person")}</ul>
+    <div class="actions">${dropped ? `<button class="btn primary" id="shareDropBtn">Share my drop</button><button class="btn" id="againBtn">Drop again</button>` : `<button class="btn primary" id="shareBtn">Share</button><button class="btn" id="againBtn">Drop me in</button>`}<button class="btn" id="moreBtn">More about ${placeName(r)}</button></div>`;
+}
+/* simple view ⇄ full data view */
+function setExplore(on){
+  if (on === !state.calm) return;
+  if (on) track("explore-open");
+  if (!on){ if (state.voices) setVoices(null, true); if (state.providerFilter) setProviderFilter(null); if (state.layer !== "none") setLayer("none", true); if (state.mode === "continents") setMode("countries"); if (searchEl.value){ searchEl.value = ""; runSearch(); } if (state.tab !== "usage") showTab("usage"); document.body.classList.remove("pcol"); $("#collapse").textContent = "›"; }
+  const keep = state.selected; if (state.selectedDC) select(null, true);
+  state.calm = !on; state.more = false; document.body.classList.toggle("explore", on); writeUrlState({ explore: on ? "1" : null });
+  $("#exploreBtn").textContent = on ? "Simple view" : "Explore the data";
+  if (on && isNarrow()) $("#panel").classList.toggle("strip", !keep);
+  syncCalm(); if (keep) select(keep); syncSheet();
+}
+$("#exploreBtn").addEventListener("click", () => setExplore(state.calm));
+$("#findBtn").addEventListener("click", () => { setExplore(true); if (isNarrow()) openSheet(); syncSheet(); searchEl.focus(); });
+const STILL = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const dropMe = (forced, first) => { if (!state.calm) setExplore(false); startDrop(select, STILL, forced, first); };
+$("#dropBtn").addEventListener("click", () => dropMe());
+const syncCard = () => { document.body.classList.toggle("hascard", !!(state.selected || state.selectedDC)); };
 function select(ref, keepTab, switching){
   const prev = state.selected;
+  if (ref !== prev && state.more){ state.more = false; syncCalm(); }
+  if (state.drop && ref !== state.drop){ state.drop = null; figure.clear(); }
+  const brief = !!ref && !ref.isContinent && state.calm && !state.more && !state.voices, justDropped = !!ref && ref === state.drop && ref !== prev;
   if (prev && prev._tower && prev._tower !== state.hovered) setTowerTint(prev._tower, false);
   state.selected = ref || null; state.selectedDC = null; state.selectedCity = null;
   writeUrlState({ country: ref && !ref.isContinent ? ref.iso : null });
@@ -238,6 +305,7 @@ function select(ref, keepTab, switching){
   if (!ref || ref.isContinent){ showCities(null); setFocus(null); }
   document.querySelectorAll(".row.sel").forEach(el => el.classList.remove("sel"));
   clearArcs();
+  syncCard();
   if (!ref){
     placeRing(null); setDCFocus(null); retarget(700, false);
     if (prev || state.selectedDC) sfx.close();
@@ -248,24 +316,28 @@ function select(ref, keepTab, switching){
   const t = ref._tower; placeRing(t); markSelected();
   if (!view.autoPan) view.restoreDist = view.tDist;   // remember the zoom we came from, restored when the card closes
   sfx.select();
-  if (!ref.isContinent){ showCities(ref); setFocus([t, ...cityTowers, ...state.pinned.map(p => p._tower)]); }
-  if (!ref.isContinent) showArcs(ref.servedBy.map(d => ({from:t.pos, to:d._pos, color:OPERATOR_COLOR[d.operator], dc:d, label:`${d.city}<span class="op${ref.servedBy.some(o => o !== d && o.city === d.city) ? " keep" : ""}"> · ${OPERATOR_LABEL[d.operator]}</span>${d.iso === ref.iso ? " · in-country" : d.name === "us-east-1" ? " · frontier" : ""}`})), `Where ${ref.name}'s prompts likely travel`);
-  setDCFocus(ref.isContinent ? null : ref.servedBy); retarget(700, false);
+  if (!ref.isContinent){ showCities(state.voices || brief ? null : ref); setFocus([t, ...cityTowers, ...state.pinned.map(p => p._tower)]); }
+  if (!ref.isContinent && !state.voices && !brief) showArcs(ref.servedBy.map(d => ({from:t.pos, to:d._pos, color:OPERATOR_COLOR[d.operator], dc:d, label:`${d.city}<span class="op${ref.servedBy.some(o => o !== d && o.city === d.city) ? " keep" : ""}"> · ${OPERATOR_LABEL[d.operator]}</span>${d.iso === ref.iso ? " · in-country" : d.name === "us-east-1" ? " · frontier" : ""}`})), `Where ${ref.name}'s prompts likely travel`);
+  setDCFocus(ref.isContinent ? null : state.voices || brief ? [] : ref.servedBy); retarget(700, false);
   const L = t.n * ref.growthCurve[state.year] * t.dims.h;                                  // this tower's height once settled
   const Lmax = Math.max(L, ...cityTowers.map(ct => ct.n * ct.dims.h * (ct.cityOf === ref ? ref.growthCurve[state.year] : 0)));
-  flyTo(ref, fitDistFor(ref.isContinent ? L : Lmax), L);                                  // whole tower in frame, its midpoint dead centre
-  cardEl.innerHTML = cardHTML(ref);
+  flyTo(ref, Math.max(brief ? 1.42 : 0, fitDistFor(ref.isContinent ? L : Lmax)), justDropped && isNarrow() ? Math.min(L, 0.04) : L);   // a drop on a phone: aim at the foot, where the figure lands                                  // whole tower in frame, its midpoint dead centre
+  if (justDropped) landFigure(ref);
+  cardEl.innerHTML = brief ? briefHTML(ref) : state.voices ? voicesCardHTML(ref, state.voices) : cardHTML(ref);
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "v-card"));
   document.querySelectorAll(`.row[data-iso="${ref.iso}"]`).forEach(el => el.classList.add("sel"));
   $("#content").scrollTop = 0;
   openSheet();
   syncSheet();
   $("#closeCard").onclick = () => select(null);
-  $("#backBtn").onclick = () => select(null);
+  const on = (id, fn) => { const b = $(id); if (b) b.onclick = fn; };
+  on("#backBtn", () => select(null)); on("#againBtn", () => dropMe());
+  on("#moreBtn", () => { track("card-more"); state.more = true; figure.clear(); syncCalm(); select(ref); });
+  on("#shareDropBtn", async e => { const b = e.currentTarget, home = DATA.countries.find(c => c.iso === MY_ISO); track("share-drop"); b.disabled = true; try { await shareDrop(ref, home && home !== ref ? home : topCountry() !== ref ? topCountry() : DATA.countries.find(c => c.iso === "ZA")); } finally { b.disabled = false; } });
   const wireDC = () => { cardEl.querySelectorAll("[data-dc]").forEach(b => b.onclick = () => selectDC(DATA.datacentres.find(d => d.name === b.dataset.dc)));
     cardEl.querySelectorAll("[data-city]").forEach(li => li.onclick = () => focusCity(ref, +li.dataset.city)); };
   wireDC();
-  const wireShare = () => { const sb = $("#shareBtn"); if (sb) sb.onclick = async () => { track("share-country"); sb.disabled = true; try { await shareCountry(ref); } finally { sb.disabled = false; } }; };
+  const wireShare = () => { const sb = $("#shareBtn"); if (sb) sb.onclick = async () => { track("share-country"); sb.disabled = true; try { await shareCountry(ref, state.voices); } finally { sb.disabled = false; } }; };
   wireShare();
   const pb = $("#pinBtn"); if (pb) pb.onclick = () => { togglePin(ref); cardEl.innerHTML = cardHTML(ref); $("#closeCard").onclick = () => select(null); $("#backBtn").onclick = () => select(null); $("#pinBtn").onclick = pb.onclick; wireDC(); wireShare(); };
 }
@@ -287,8 +359,10 @@ function focusCity(c, idx){
 const EXTRA_COUNTRY = {BH:"Bahrain", QA:"Qatar", BE:"Belgium"};
 const _dq = new THREE.Quaternion(), _dn = new THREE.Vector3(), _dup = new THREE.Vector3(0,1,0);
 function selectDC(d){
+  if (state.voices) setVoices(null, true);   // data-centre cards and routes belong to the usage view
   const hadSel = !!(state.selected || state.selectedDC);
-  select(null, true, true); state.selectedDC = d; markSelected();
+  select(null, true, true); state.selectedDC = d; syncCard(); markSelected();
+  if (state.calm){ state.more = true; syncCalm(); }
   if (!hadSel) view.restoreDist = view.tDist;
   sfx.select();
   const c = DATA.countries.find(x => x.iso === d.iso), cname = c ? c.name : (EXTRA_COUNTRY[d.iso] || d.iso);
@@ -346,4 +420,4 @@ function drawPins(){
 }
 
 renderUsageList();
-export { openSheet, syncSheet, showTab, toggleTicker, searchEl, runSearch, tickCounters, cardHTML, select, focusCity, selectDC, togglePin, drawPins, setProviderFilter };
+export { openSheet, syncSheet, showTab, toggleTicker, searchEl, runSearch, tickCounters, cardHTML, select, focusCity, selectDC, togglePin, drawPins, setProviderFilter, setVoices, setExplore, dropMe };

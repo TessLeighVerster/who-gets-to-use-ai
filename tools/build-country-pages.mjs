@@ -14,9 +14,9 @@ const esc = s => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replac
 const top = countries.reduce((a, b) => (val(b, "usageIndex") > val(a, "usageIndex") ? b : a), countries[0]);
 let n = 0;
 for (const c of countries){
-  const iso = c.iso, name = c.name, url = `${SITE}/c/${iso}/`, img = `${SITE}/c/${iso}/card.png`;
+  const iso = c.iso, name = c.name, url = `${SITE}/c/${iso}/`, img = `${SITE}/c/${iso}/card.png?v=2`;
   const title = `Where ${name} stands on AI access · Who gets to build with AI?`;
-  const desc = `${name}: usage index ${Math.round(val(c, "usageIndex") * 10) / 10} out of 100 (top country ${top.name}); a $20/month AI plan is ${val(c, "subscriptionShareOfIncome")}% of monthly GDP per person; ${Math.round(val(c, "internetPenetration") * 100)}% of people are online. See yours on the Lego globe.`;
+  const desc = `${name}: usage index ${Math.round(val(c, "usageIndex") * 10) / 10} out of 100 (top country ${top.name}); a $20/month AI plan is ${val(c, "subscriptionShareOfIncome")}% of monthly GDP per person; ${Math.round(val(c, "internetPenetration") * 100)}% of people are online. See yours on the brick globe.`;
   const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -39,8 +39,8 @@ for (const c of countries){
 <meta name="twitter:description" content="${esc(desc)}">
 <meta name="twitter:image" content="${img}">
 <meta http-equiv="refresh" content="0; url=/?country=${iso}">
-<meta name="theme-color" content="#07080c">
-<style>html,body{margin:0;height:100%;background:#07080c;color:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif}body{display:flex;align-items:center;justify-content:center}a{color:#f5f5f7}</style>
+<meta name="theme-color" content="#4f6a9f">
+<style>html,body{margin:0;height:100%;background:#4f6a9f;color:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif}body{display:flex;align-items:center;justify-content:center}a{color:#f5f5f7}</style>
 </head>
 <body>
 <p>Opening ${esc(name)} on the globe… <a href="/?country=${iso}">Continue</a></p>
