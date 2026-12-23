@@ -1,9 +1,9 @@
 /* The side panel (bottom sheet on phones): legend, tabs, search, the Usage / Spend / Access lists, the country,
    continent and data-centre cards, pins, and the live counters. select() and selectDC() live here because they
    render the card; the globe work they trigger (flyTo, arcs, focus) is imported from scene.js. */
-import { $, clamp, lerp, fmtInt, fmtMoney, fmtM, hexCss } from "./util.js";
-import { PROVIDERS, PROVIDER_LABEL, PROVIDER_COLOR, OPERATORS, OPERATOR_LABEL, OPERATOR_COLOR, CONTINENT_COLOR } from "./colors.js";
-import { DATA, CONTINENTS, YEARS, PROMPTS_PER_SECOND } from "./model.js";
+import { $, clamp, lerp, fmtInt, fmtM, hexCss } from "./util.js";
+import { PROVIDERS, PROVIDER_LABEL, PROVIDER_COLOR, OPERATORS, OPERATOR_LABEL, OPERATOR_COLOR } from "./colors.js";
+import { DATA } from "./model.js";
 import { state, view, COARSE, TAP } from "./state.js";
 import { sfx } from "./sfx.js";
 import { detectCountry } from "./geo.js";
@@ -12,8 +12,8 @@ import { writeUrlState } from "./urlState.js";
 import { startDrop, oddsOf } from "./drop.js";
 import { placeName } from "./cardTemplate.js";
 import { track, trackCountry } from "./analytics.js";
-import { MAX_BRICKS, DC_BRICK, CITY_BRICK, CITY_SLOTS, cityTowers, brickColors, cityObjects, showCities, setFocus, setTowerTint, clearArcs, showArcs, placeRing, placeRingAt, flyTo, fitDistFor, isNarrow, resize, setMode, markSelected, retarget, setDCFocus, setVoiceTowers, setLayer, syncCalm, landFigure, figure } from "./scene.js";
-import { ASKS, askOf, askShare, VOICE_FULL, voicesHeadHTML, voicesCardHTML } from "./voices.js";
+import { MAX_BRICKS, DC_BRICK, CITY_BRICK, CITY_SLOTS, cityTowers, brickColors, cityObjects, showCities, setFocus, setTowerTint, clearArcs, showArcs, placeRing, placeRingAt, flyTo, fitDistFor, isNarrow, resize, markSelected, retarget, setDCFocus, setVoiceTowers, setLayer, syncCalm, landFigure, figure } from "./scene.js";
+import { ASKS, askOf, askShare, VOICE_FULL, voicesHeadHTML, voicesCardHTML, voiceRowHTML } from "./voices.js";
 
 if (COARSE){ const sub = $("#v-usage p.sub"); sub.textContent = sub.textContent.replace("Click", "Tap"); }
 
@@ -26,9 +26,7 @@ const MY_ISO = detectCountry(new Set(DATA.countries.map(c => c.iso)));
 const topCountry = () => DATA.countries.reduce((a, b) => (b.usageIndex > a.usageIndex ? b : a), DATA.countries[0]);
 const estSpan = (c, field, html) => (c.provenance && c.provenance[field] && c.provenance[field].estimated) ? `<span class="est" title="Modelled estimate, not a sourced figure">${html}<sup>est.</sup></span>` : html;
 /* legend */
-const legendHTML = () => PROVIDERS.map(p => `<li data-prov="${p}" title="Show the top countries for ${PROVIDER_LABEL[p]}"><i class="sw" style="background:${hexCss(PROVIDER_COLOR[p])}"></i>${PROVIDER_LABEL[p]}</li>`).join("");
-$("#lg-prov").innerHTML = legendHTML();
-$("#lg-op").innerHTML = OPERATORS.map(o => `<li><i class="sw dc" style="background:${hexCss(OPERATOR_COLOR[o])};color:${hexCss(OPERATOR_COLOR[o])}"></i>${OPERATOR_LABEL[o]}</li>`).join("");
+const provHTML = () => PROVIDERS.map(p => `<li data-prov="${p}" title="Show the top countries for ${PROVIDER_LABEL[p]}"><i class="sw" style="background:${hexCss(PROVIDER_COLOR[p])}"></i>${PROVIDER_LABEL[p]}</li>`).join("");
 
 /* phones: the sheet slides up under the finger when a tower is tapped, so a second quick tap would land on a tab or a row and send the user elsewhere; the sheet ignores taps for its first half second */
 let sheetOpenedAt = -1e9;
@@ -36,19 +34,12 @@ function openSheet(){ const p = $("#panel"); if (isNarrow() && p.classList.conta
 $("#panel").addEventListener("click", e => { if (isNarrow() && performance.now() - sheetOpenedAt < 600){ e.stopPropagation(); e.preventDefault(); } }, true);
 /* tabs */
 function syncSheet(){ const open = isNarrow() && (!state.calm || document.body.classList.contains("hascard")) && !$("#panel").classList.contains("strip"); document.body.classList.toggle("sheet-open", open); resize(); }
-function showTab(name){
-  if (name !== state.tab) track("tab-" + name);
-  state.tab = name; writeUrlState({ tab: name });
-  document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
-  document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "v-"+name));
+function showList(){
+  document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "v-usage"));
   $("#content").scrollTop = 0;
   if (isNarrow()) $("#panel").classList.remove("strip");
   syncSheet();
 }
-document.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () => { if (state.selected) select(null, true); showTab(b.dataset.tab); }));
-function toggleTicker(){ document.body.classList.toggle("noticker"); }
-$("#tickerHide").addEventListener("click", toggleTicker);
-$("#tickerShow").addEventListener("click", toggleTicker);
 /* phones: drag the sheet by its header (grabber or tabs). It follows the finger; a flick, or letting go past halfway, opens or tucks it away. */
 { let sy = null, sx = 0, t0 = 0, startStrip = false, moved = false, pid = null; const head = $("#panel .head"), panel = $("#panel");
   const closedY = () => panel.offsetHeight - 60;
@@ -73,14 +64,12 @@ $("#tickerShow").addEventListener("click", toggleTicker);
   head.addEventListener("pointerup", end); head.addEventListener("pointercancel", end);
   head.addEventListener("click", e => { if (moved){ e.stopPropagation(); e.preventDefault(); } }, true);   // a drag that ends over a tab is not a tab press
 }
-/* key tab (phones only): the legend lives inside the panel there */
-$("#v-key .keywrap").innerHTML = $("#legend").innerHTML;
 /* search */
 const searchEl = $("#search"), searchDC = $("#searchDC"), searchEmpty = $("#searchEmpty");
 function runSearch(){
   const q = searchEl.value.trim().toLowerCase();
   document.body.classList.toggle("searching", !!q);
-  if (q && (state.tab !== "usage" || state.selected || state.selectedDC)){ if (state.selected || state.selectedDC) select(null, true); showTab("usage"); }
+  if (q && (state.selected || state.selectedDC)){ select(null, true); showList(); }
   let n = 0;
   $("#usageList").querySelectorAll(".row").forEach(li => {
     const c = DATA.countries.find(x => x.iso === li.dataset.iso);
@@ -112,7 +101,7 @@ searchEl.addEventListener("keydown", e => {
     const first = $("#usageList").querySelector(".row:not([style*='none'])") || searchDC.querySelector(".row");
     if (!first) return;
     if (first.dataset.dc) selectDC(DATA.datacentres.find(d => d.name === first.dataset.dc));
-    else { if (state.mode === "continents") setMode("countries"); select(DATA.countries.find(c => c.iso === first.dataset.iso)); }
+    else { select(DATA.countries.find(c => c.iso === first.dataset.iso)); }
     searchEl.blur();
   } else if (e.key === "Escape"){ searchEl.value = ""; runSearch(); searchEl.blur(); }
   e.stopPropagation();
@@ -137,36 +126,39 @@ function renderVoicesList(){
   runSearch();
 }
 /* Usage ↔ Voices. key: one of ASKS, or null for usage. The open country card, if any, is re-rendered in the new mode. */
-const TITLE_P = $("#title .full"), USAGE_TITLE = TITLE_P.textContent;
+const TITLE_PS = ["#title .full", "#title .calm-line"].map(q => $(q)), USAGE_TITLES = TITLE_PS.map(p => p.textContent);
 function setVoices(key, quiet){
   key = askOf(key) ? key : null;
   if (key === state.voices) return;
   if (key) track("voices-" + key);
   if (state.providerFilter) setProviderFilter(null);
   if (key && state.selectedDC) select(null, true);
+  if (key && state.look !== "none") setLook("none", true);
   state.voices = key; writeUrlState({ voices: key });
   document.body.classList.toggle("voices", !!key);
   document.querySelectorAll("#modeSeg button").forEach(b => { const on = (b.dataset.view === "voices") === !!key; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
-  document.querySelectorAll("#asks button").forEach(b => { const on = b.dataset.ask === key; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
-  $('.tab[data-tab="usage"]').textContent = key ? "Voices" : "Usage";
-  TITLE_P.textContent = key ? `Anthropic interviewed 490,074 Claude users. Towers show the share who ${askOf(key).did}.` : USAGE_TITLE;
+  TITLE_PS.forEach((p, i) => { p.textContent = key ? `Anthropic interviewed 490,074 Claude users. Taller towers mean more of them ${askOf(key).did}.` : USAGE_TITLES[i]; });
+  drawAsks();
+  if (!key && !state.calm && state.look === "none") setLook("models", true);
   setVoiceTowers(key);
   if (key) renderVoicesList(); else { $("#voicesHead").innerHTML = ""; renderUsageList(); }
   const sel = state.selected;
-  if (sel) select(sel); else { if (key && state.tab !== "usage"){ const strip = $("#panel").classList.contains("strip"); showTab("usage"); if (strip && isNarrow()){ $("#panel").classList.add("strip"); syncSheet(); } } retarget(900, true); }
+  if (sel) select(sel); else { retarget(900, true); }
   if (!quiet) sfx.toggle();
 }
-const drawAsks = () => { $("#asks").innerHTML = `<h4>What people asked for</h4><div>${ASKS.map(a => `<button data-ask="${a.key}" aria-pressed="false"><i class="sw" style="background:${hexCss(a.color)}"></i>${a.label}</button>`).join("")}</div>`; document.querySelectorAll("#asks button").forEach(b => { const on = b.dataset.ask === state.voices; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }); };
+const drawAsks = () => { $("#asks").innerHTML = `<div class="ah"><h4>What people want from AI</h4><button id="asksClose" aria-label="Back to AI use">×</button></div><p>${(askOf(state.voices) || ASKS[0]).line}</p><div class="ag">${ASKS.map(a => `<button data-ask="${a.key}" aria-pressed="false"><i class="sw" style="background:${hexCss(a.color)}"></i>${a.label}</button>`).join("")}</div>`; document.querySelectorAll("#asks [data-ask]").forEach(b => { const on = b.dataset.ask === state.voices; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }); };
 drawAsks();
-$("#asks").addEventListener("click", e => { const b = e.target.closest("[data-ask]"); if (b) setVoices(b.dataset.ask); });
+$("#asks").addEventListener("click", e => { const b = e.target.closest("[data-ask]"); if (b){ setVoices(b.dataset.ask); const n = $(`#asks [data-ask="${b.dataset.ask}"]`); if (n) n.focus({ preventScroll: true }); } else if (e.target.closest("#asksClose")) setVoices(null); });
+$("#voicesBtn").addEventListener("click", () => { track("voices-open"); setVoices("access"); });
 $("#modeSeg").addEventListener("click", e => { const b = e.target.closest("[data-view]"); if (b) setVoices(b.dataset.view === "voices" ? (state.voices || "access") : null); });
 function renderUsageList(){
   if (state.voices) return renderVoicesList();
   const p = state.providerFilter;
   if (!p){
-    const sorted = [...DATA.countries].sort((a,b)=>b.usageIndex-a.usageIndex);
-    $("#usageList").innerHTML = sorted.map((c,i) => rowHTML(c,i,c.usageIndex,100, c.usageIndex<10?"low":"")).join("");
-    $("#usageHead").textContent = "Usage per person"; $("#usageSub").textContent = "Index of AI usage per capita, top country = 100. Click a row to fly there."; $("#filterBar").hidden = true;
+    const f = state.sort === "usage" ? "usageIndex" : "access", dir = state.sort === "least" ? -1 : 1, sorted = [...DATA.countries].sort((a,b) => dir*(b[f]-a[f]));
+    $("#usageList").innerHTML = sorted.map((c,i) => rowHTML(c,i,c[f],100, c[f]<10?"low":"")).join("");
+    $("#usageHead").textContent = f === "access" ? "Access to AI" : "AI use per person";
+    $("#usageSub").textContent = f === "access" ? "A score out of 100: 40% AI use, 20% data centres in the country, 20% people online, 20% how affordable a $20 plan is." : `Out of 100, where the top country is 100. ${TAP} a country to go there.`; $("#filterBar").hidden = true;
   } else {
     const sorted = [...DATA.countries].sort((a,b)=>(b.providerShare[p]||0)-(a.providerShare[p]||0));
     const max = Math.max(...sorted.map(c => (c.providerShare[p]||0)*100));
@@ -183,7 +175,7 @@ function setProviderFilter(p){
   document.querySelectorAll("li[data-prov]").forEach(li => li.classList.toggle("on", li.dataset.prov === p));
   document.body.classList.toggle("filtering", !!p);
   if (p && (state.selected || state.selectedDC)) select(null, true);
-  if (p) showTab("usage");
+  if (p) showList();
   renderUsageList(); retarget(700, true); sfx.toggle();
 }
 document.addEventListener("click", e => { const li = e.target.closest("li[data-prov]"); if (!li) return; setProviderFilter(state.providerFilter === li.dataset.prov ? null : li.dataset.prov); });
@@ -198,106 +190,81 @@ $("#siteShare").addEventListener("click", async () => {
   try { await Promise.race([navigator.clipboard.writeText(url), new Promise((_, rej) => setTimeout(() => rej(new Error("clipboard timeout")), 1500))]); toast(`Link copied: ${url}`); }
   catch (_){ toast(url); }
 });
-/* access tab */
-{
-  const sorted = [...DATA.countries].sort((a,b)=>b.access-a.access);
-  $("#accessMost").innerHTML = sorted.slice(0,10).map((c,i)=>rowHTML(c,i,c.access,100)).join("");
-  $("#accessLeast").innerHTML = sorted.slice(-10).reverse().map((c,i)=>rowHTML(c,i,c.access,100)).join("");
-  $("#accessFormula").innerHTML = `<b>How the score is built:</b> 40% usage index + 20% data centres in-country (capped at 4) + 20% internet penetration + 20% affordability, where affordability is 1 − (a $20/month plan as a share of monthly GDP per person, capped at 40%).`;
-}
+$("#sortBy").addEventListener("change", e => { state.sort = e.target.value; track("sort-" + state.sort); renderUsageList(); });
 document.querySelectorAll(".rows").forEach(ul => ul.addEventListener("click", e => {
   const li = e.target.closest(".row"); if (!li) return;
   const c = DATA.countries.find(x => x.iso === li.dataset.iso);
-  if (state.mode === "continents") setMode("countries");
   select(c);
 }));
-/* spend tab */
-const SEC_PER_YEAR = 31557600, t0 = performance.now();
-{
-  const total = CONTINENTS.reduce((s,k)=>s+DATA.continents[k].annualSpendUSD,0);
-  $("#spendStack").innerHTML = CONTINENTS.map(k => `<i style="flex:${DATA.continents[k].annualSpendUSD};background:${CONTINENT_COLOR[k]}" title="${k}"></i>`).join("");
-  $("#spendList").innerHTML = CONTINENTS.map(k => `<li><span class="dot" style="background:${CONTINENT_COLOR[k]}"></span><span>${k}</span><span class="amt">$${DATA.continents[k].annualSpendUSD} B <span style="color:var(--muted);font-weight:500">· ${Math.round(100*DATA.continents[k].annualSpendUSD/total)}%</span></span></li>`).join("");
-  $("#spendLive").innerHTML = CONTINENTS.map(k => `<li><span class="dot" style="background:${CONTINENT_COLOR[k]}"></span><span>${k}</span><span class="cnt" id="live-${k.replace(/\s/g,"")}">$0</span></li>`).join("");
-}
-const liveEls = CONTINENTS.map(k => [k, document.getElementById("live-"+k.replace(/\s/g,"")), DATA.continents[k].annualSpendUSD*1e9/SEC_PER_YEAR]);
-const spendTotalEl = $("#spendTotal"), promptsEl = $("#prompts");
-let lastTick = 0;
-function tickCounters(now){
-  if (now - lastTick < 100) return; lastTick = now;
-  const s = (now - t0)/1000; let total = 0;
-  for (const [,el,rate] of liveEls){ const v = rate*s; total += v; el.textContent = fmtMoney(v); }
-  spendTotalEl.textContent = fmtMoney(total);
-  promptsEl.textContent = fmtInt(PROMPTS_PER_SECOND*s);
-}
-
 /* country / continent card */
 const cardEl = $("#v-card");
+const barHTML = r => { const shares = PROVIDERS.filter(p => (r.providerShare[p]||0) >= 0.005), pc = p => Math.round(r.providerShare[p]*100);
+  return `<div class="mix"><div class="mixh">Whose AI people use <span>modelled estimate</span></div><div class="bricks">${shares.map(p => `<div class="brick" style="flex:${(r.providerShare[p]*100).toFixed(1)};background:${hexCss(PROVIDER_COLOR[p])}" title="${PROVIDER_LABEL[p]} ${pc(p)}%"></div>`).join("")}</div><div class="blegend">${shares.map(p => `<span><i style="background:${hexCss(PROVIDER_COLOR[p])}"></i>${PROVIDER_LABEL[p]} ${pc(p)}%</span>`).join("")}</div></div>`; };
+/* "More about…": the three facts again, then what $20 buys, the cities and what holds the country back. The arcs on the globe show its routes. */
 function cardHTML(r){
-  const shares = PROVIDERS.filter(p => (r.providerShare[p]||0) >= 0.005);
-  const bricks = shares.map(p => `<div class="brick" style="flex:${(r.providerShare[p]*100).toFixed(1)};background:${hexCss(PROVIDER_COLOR[p])}" title="${PROVIDER_LABEL[p]} ${Math.round(r.providerShare[p]*100)}%"></div>`).join("");
-  const bl = shares.map(p => `<span><i style="background:${hexCss(PROVIDER_COLOR[p])}"></i>${PROVIDER_LABEL[p]} ${Math.round(r.providerShare[p]*100)}%</span>`).join("");
-  const isPinned = state.pinned.includes(r);
-  let stats, facts = "", actions;
-  if (r.isContinent){
-    stats = [[r.usageIndex.toFixed(1),"","usage index, population-weighted"],[fmtM(r.activeUsers),"","active users"],["$"+r.spend+" B","","annual AI spend"],[r.dcCount,"","data centres shown"]];
-    actions = `<button class="btn" id="backBtn">Back to list</button>`;
-  } else {
-    stats = [[r.usageIndex,"","usage index (top country = 100)"],[fmtM(r.activeUsers),"","active users"],[Math.round(r.internetPenetration*100),"%","internet penetration"],[r.subscriptionShareOfIncome,"%","of monthly GDP per person for a $20/month plan"],
-             [Math.round(r.electricityAccess*100),"%","of people have electricity at home"],["$"+r.dataCostPerGB.toFixed(2),"/GB","mobile data · "+(r.dataCostPerGB*r.subscriptionShareOfIncome/20).toFixed(2)+"% of monthly GDP per person"]];
-    const dcs = DATA.datacentres.filter(d => d.iso === r.iso);
-    const hours = 173*r.subscriptionShareOfIncome/100, us = DATA.countries.find(x => x.iso === "US"), usHours = 173*us.subscriptionShareOfIncome/100;
-    const workStr = hours < 1 ? Math.round(hours*60)+" minutes" : hours < 16 ? hours.toFixed(1)+" hours" : Math.round(hours)+" hours";
-    const days = hours/8, gb = 20/r.dataCostPerGB;
-    const cities = cityObjects(r), natl = r.usageIndex;
-    const cityHtml = cities.length > 1 ? `<h3 class="sech">Cities · usage per person</h3><ul class="rows cities">${cities.map((ct,i) => `<li class="row" data-city="${i}"><span class="rk">${i+1}</span><span class="nm">${ct.name}<span class="bar"><i style="transform:scaleX(${Math.min(1, ct.usageIndex/Math.max(natl*4, cities[0].usageIndex)).toFixed(3)})"></i></span><span class="sub2">${ct.rel.toFixed(1)}× national · ≈${fmtM(ct.activeUsers)} users · ${ct.population >= 1 ? ct.population.toFixed(1)+" M" : Math.round(ct.population*1000)+" k"} people</span></span><span class="v">${Math.round(ct.usageIndex)}</span></li>`).join("")}</ul>
-      <p class="tiny">National index ${natl}. Thin towers on the globe show the top ${Math.min(cities.length, CITY_SLOTS)} cities at the same scale as the country tower. ${TAP} a city to fly there.</p>` : "";
-    const buys = cityHtml + `<h3 class="sech">What $20 buys here</h3><div class="buys"><div class="big">${workStr}<small> of work, if pay matched GDP per person</small></div>
-      <div class="cmp"><span>${r.iso === "US" ? "the benchmark" : (hours/usHours).toFixed(hours/usHours >= 10 ? 0 : 1)+"× longer than in the US ("+Math.round(usHours*60)+" min)"}</span></div>
-      <div class="bar"><i style="width:${Math.min(100, 100*Math.log10(1+hours)/Math.log10(1+90)).toFixed(1)}%"></i></div>
-      <ul><li>${days >= 1 ? days.toFixed(1)+" working days" : Math.round(hours*60)+" minutes"} of a month's work</li><li>or ${gb >= 100 ? Math.round(gb) : gb.toFixed(0)} GB of mobile data</li><li>${(r.subscriptionShareOfIncome).toFixed(1)}% of a month's GDP per person</li></ul></div><p class="tiny">GDP per person is an average for the whole economy. Most people earn less, so the real cost is usually higher.</p>`;
-    const routes = `<h3 class="sech">Where its prompts likely travel</h3><ul class="facts routes">${r.servedBy.map(d => `<li style="--dot:${hexCss(OPERATOR_COLOR[d.operator])}"><button class="lnk" data-dc="${d.name}">${d.city}</button> <span>· ${OPERATOR_LABEL[d.operator]}${d.iso === r.iso ? " · in-country" : d.name === "us-east-1" ? " · frontier models" : " · nearest region"}</span></li>`).join("")}</ul><p class="tiny">Arcs on the globe show these routes. Illustrative: real routing depends on the provider and product.</p>`;
-    facts = buys + routes + `<h3 class="sech">Capabilities</h3><ul class="facts caps">${r.capabilities.map(f => `<li>${f}</li>`).join("")}${dcs.length ? `<li class="dcl">${dcs.length} data centre${dcs.length===1?"":"s"} on the globe: ${dcs.map(d => `<button class="lnk" data-dc="${d.name}">${d.name} <span>(${OPERATOR_LABEL[d.operator]}, ${d.city})</span></button>`).join(", ")}</li>` : ""}</ul>
-             <h3 class="sech">What holds adoption back</h3><ul class="facts bars">${r.barriers.map(f => `<li>${f}</li>`).join("")}</ul>
-             <h3 class="sech">Notes</h3><ul class="facts">${r.facts.map(f => `<li>${f}</li>`).join("")}</ul>`;
-    actions = `<button class="btn ${isPinned?"":"primary"}" id="pinBtn">${isPinned?"Unpin":"Pin"}</button><button class="btn" id="shareBtn">Share ${r.name}'s card</button><button class="btn" id="backBtn">Back to list</button>`;
+  const hours = 173*r.subscriptionShareOfIncome/100, us = DATA.countries.find(x => x.iso === "US"), usHours = 173*us.subscriptionShareOfIncome/100, gb = 20/r.dataCostPerGB;
+  const work = hours < 1 ? Math.round(hours*60)+" minutes" : hours < 16 ? hours.toFixed(1)+" hours" : Math.round(hours)+" hours";
+  const cities = cityObjects(r), max = cities.length ? Math.max(r.usageIndex*4, cities[0].usageIndex) : 1;
+  const buys = `<h3 class="sech">What $20 costs here</h3><div class="buys"><div class="big">${work}<small> of work, if pay matched GDP per person</small></div><div class="cmp"><span>${r.iso === "US" ? "" : `In the US it is ${Math.round(usHours*60)} minutes. `}$20 also buys ${Math.round(gb)} GB of mobile data here.</span></div></div>`;
+  const cityHtml = cities.length > 1 ? `<h3 class="sech">AI use by city</h3><ul class="rows cities">${cities.map((ct,i) => `<li class="row" data-city="${i}"><span class="rk">${i+1}</span><span class="nm">${ct.name}<span class="bar"><i style="transform:scaleX(${Math.min(1, ct.usageIndex/max).toFixed(3)})"></i></span></span><span class="v">${Math.round(ct.usageIndex)}</span></li>`).join("")}</ul><p class="tiny">Modelled estimates. ${TAP} a city to fly there.</p>` : "";
+  const back = `<h3 class="sech">What holds it back</h3><ul class="facts bars"><li>${Math.round(r.electricityAccess*100)}% of people have electricity at home</li>${r.barriers.map(f => `<li>${f}</li>`).join("")}</ul>`;
+  const pinned = state.pinned.includes(r);
+  return `${headHTML(r)}${barHTML(r)}${threeHTML(r)}${buys}${cityHtml}${back}<p class="tiny">Lines on the globe show where its prompts likely travel. Illustrative.</p>
+    <div class="actions"><button class="btn primary" id="shareBtn">Share</button>${state.calm ? "" : `<button class="btn" id="pinBtn">${pinned?"Stop comparing":"Compare"}</button>`}<button class="btn" id="backBtn">Close</button></div>`;
+}
+/* the short card: whose AI people use, then three facts, each beside a country the visitor knows. Every country opens with it, and so does a drop. */
+const homeOf = () => DATA.countries.find(c => c.iso === MY_ISO), besideOf = r => { const h = homeOf(), top = topCountry(); return h && h !== r ? h : top !== r ? top : DATA.countries.find(c => c.iso === "ZA"); };
+function headHTML(r){
+  const dropped = state.drop === r, home = homeOf();
+  return `<div class="top"><div>${dropped ? `<div class="kicker">You’ve been dropped into</div>` : ""}<h2>${r.name}</h2><div class="cont">${dropped ? `About 1 in ${fmtInt(oddsOf(r))} people on this globe live here.${home === r ? " And so do you." : home ? ` Your real country is ${placeName(home)}.` : ""}` : home === r ? "Your country" : r.continent}</div></div><button class="x" id="closeCard" aria-label="Close">×</button></div>`;
+}
+function threeHTML(r, reveal){
+  const o = besideOf(r), fact = (field, v, label) => `<li><b>${estSpan(r, field, v(r))}</b><span>${label}<small>${o.name}: ${estSpan(o, field, v(o))}</small></span></li>`;
+  return `<ul class="three${reveal ? " reveal" : ""}">${fact("subscriptionShareOfIncome", c => c.subscriptionShareOfIncome + "%", "of monthly GDP per person for a $20 AI plan")}${fact("internetPenetration", c => Math.round(c.internetPenetration*100) + "%", "of people are online")}${fact("usageIndex", c => c.usageIndex < 10 ? c.usageIndex.toFixed(1) : String(Math.round(c.usageIndex)), "out of 100 for AI use per person")}${voiceRowHTML(r)}</ul>`;
+}
+function briefHTML(r, reveal){
+  const dropped = state.drop === r;
+  return `${headHTML(r)}${barHTML(r)}${threeHTML(r, reveal)}
+    <div class="actions">${dropped ? `<button class="btn primary" id="shareDropBtn">Share my drop</button><button class="btn" id="againBtn">Drop again</button>` : `<button class="btn primary" id="shareBtn">Share</button><button class="btn" id="againBtn">Drop me in</button>`}<button class="btn" id="moreBtn" aria-label="More about ${placeName(r)}">More</button></div>`;
+}
+/* the "Colour by" menu: one choice at a time, each with its own key in #powerKey. state.layer stays the land skin (js/scene.js setLayer). */
+const LOOKS = ["none", "models", "centres", "power", "data"];
+function setLook(name, quiet){
+  const share = name === "dataShare"; if (share) name = "data"; if (!LOOKS.includes(name)) name = "models";   // "none" is only for the simple view and Voices; the menu always has a choice
+  if (name !== "models" && state.providerFilter) setProviderFilter(null);
+  if (!quiet && name !== state.look && (name === "models" || name === "centres")) track("layer-" + name);
+  if (state.selectedDC && name !== "centres") select(null, true);
+  state.look = name; setLayer(share ? "dataShare" : name, quiet); $("#look").value = name;
+  if (name === "models" || name === "centres"){
+    const key = $("#powerKey"); writeUrlState({ layer: name }); key.classList.remove("collapsed"); key.classList.add("show");
+    key.innerHTML = name === "models" ? `<b>Whose AI people use</b><ul class="lk">${provHTML()}</ul><em>Modelled estimate. ${TAP} a company to see its top countries.</em>` : `<b>Who runs the data centres</b><ul class="lk">${OPERATORS.map(o => `<li><i style="background:${hexCss(OPERATOR_COLOR[o])}"></i>${OPERATOR_LABEL[o]}</li>`).join("")}</ul><em>${TAP} a small brick to see who it serves.</em>`;
   }
-  const top = topCountry();
-  const mine = !r.isContinent && r.iso === MY_ISO ? `<div class="mine">You're in <b>${r.name}</b>. Usage index ${estSpan(r, "usageIndex", Math.round(r.usageIndex))} out of 100 (top country: ${top.name}). A $20/month AI plan costs ${estSpan(r, "subscriptionShareOfIncome", r.subscriptionShareOfIncome + "%")} of monthly GDP per person here, against ${estSpan(top, "subscriptionShareOfIncome", top.subscriptionShareOfIncome + "%")} in ${top.name}.</div>` : "";
-  return mine + `<div class="top"><div><h2>${r.name}</h2><div class="cont">${r.isContinent ? r.countries+" countries · "+fmtInt(r.population)+" M people" : r.continent+" · "+fmtInt(r.population)+" M people · "+r.dcCount+" data centre"+(r.dcCount===1?"":"s")+" shown"}</div></div><button class="x" id="closeCard" aria-label="Close">×</button></div>
-    <div class="bricks">${bricks}</div><div class="blegend">${bl}</div>
-    <div class="stats">${stats.map(([n,u,l]) => `<div class="stat"><div class="n">${n}<small>${u}</small></div><div class="l">${l}</div></div>`).join("")}</div>
-    ${facts}<div class="actions">${actions}</div>`;
+  syncCalm(); if (state.selected && state.more) select(state.selected);
 }
-/* the short card: three facts, each beside a country the visitor knows. Used in the simple view, and after a drop. */
-function briefHTML(r){
-  const dropped = state.drop === r, top = topCountry(), home = DATA.countries.find(c => c.iso === MY_ISO), o = home && home !== r ? home : top !== r ? top : DATA.countries.find(c => c.iso === "ZA");
-  const fact = (field, v, label) => `<li><b>${estSpan(r, field, v(r))}</b><span>${label}<small>${o.name}: ${estSpan(o, field, v(o))}</small></span></li>`;
-  return `<div class="top"><div>${dropped ? `<div class="kicker">You’ve been dropped into</div>` : ""}<h2>${r.name}</h2><div class="cont">${dropped ? `About 1 in ${fmtInt(oddsOf(r))} people on this globe live here.${home === r ? " And so do you." : home ? ` Your real country is ${placeName(home)}.` : ""}` : home === r ? "Your country" : r.continent}</div></div><button class="x" id="closeCard" aria-label="Close">×</button></div>
-    <ul class="three${dropped ? " reveal" : ""}">${fact("subscriptionShareOfIncome", c => c.subscriptionShareOfIncome + "%", "of monthly GDP per person for a $20 AI plan")}${fact("internetPenetration", c => Math.round(c.internetPenetration*100) + "%", "of people are online")}${fact("usageIndex", c => c.usageIndex < 10 ? c.usageIndex.toFixed(1) : String(Math.round(c.usageIndex)), "out of 100 for AI use per person")}</ul>
-    <div class="actions">${dropped ? `<button class="btn primary" id="shareDropBtn">Share my drop</button><button class="btn" id="againBtn">Drop again</button>` : `<button class="btn primary" id="shareBtn">Share</button><button class="btn" id="againBtn">Drop me in</button>`}<button class="btn" id="moreBtn">More about ${placeName(r)}</button></div>`;
-}
+$("#look").addEventListener("change", e => setLook(e.target.value));
 /* simple view ⇄ full data view */
 function setExplore(on){
   if (on === !state.calm) return;
   if (on) track("explore-open");
-  if (!on){ if (state.voices) setVoices(null, true); if (state.providerFilter) setProviderFilter(null); if (state.layer !== "none") setLayer("none", true); if (state.mode === "continents") setMode("countries"); if (searchEl.value){ searchEl.value = ""; runSearch(); } if (state.tab !== "usage") showTab("usage"); document.body.classList.remove("pcol"); $("#collapse").textContent = "›"; }
+  if (!on){ if (state.voices) setVoices(null, true); if (state.providerFilter) setProviderFilter(null); if (state.look !== "none") setLook("none", true); if (searchEl.value){ searchEl.value = ""; runSearch(); } document.body.classList.remove("pcol"); $("#collapse").textContent = "›"; }
   const keep = state.selected; if (state.selectedDC) select(null, true);
   state.calm = !on; state.more = false; document.body.classList.toggle("explore", on); writeUrlState({ explore: on ? "1" : null });
   $("#exploreBtn").textContent = on ? "Simple view" : "Explore the data";
   if (on && isNarrow()) $("#panel").classList.toggle("strip", !keep);
+  if (on && !state.voices) setLook("models", true);
   syncCalm(); if (keep) select(keep); syncSheet();
 }
 $("#exploreBtn").addEventListener("click", () => setExplore(state.calm));
 $("#findBtn").addEventListener("click", () => { setExplore(true); if (isNarrow()) openSheet(); syncSheet(); searchEl.focus(); });
 const STILL = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const dropMe = (forced, first) => { if (!state.calm) setExplore(false); startDrop(select, STILL, forced, first); };
+const dropMe = (forced, first) => { if (!state.calm) setExplore(false); if (state.voices) setVoices(null, true); startDrop(select, STILL, forced, first); };
 $("#dropBtn").addEventListener("click", () => dropMe());
 const syncCard = () => { document.body.classList.toggle("hascard", !!(state.selected || state.selectedDC)); };
 function select(ref, keepTab, switching){
   const prev = state.selected;
-  if (ref !== prev && state.more){ state.more = false; syncCalm(); }
+  if (state.more && (ref !== prev || state.selectedDC)){ state.more = false; syncCalm(); }
   if (state.drop && ref !== state.drop){ state.drop = null; figure.clear(); }
-  const brief = !!ref && !ref.isContinent && state.calm && !state.more && !state.voices, justDropped = !!ref && ref === state.drop && ref !== prev;
+  const brief = !!ref && !ref.isContinent && !state.more && !state.voices, justDropped = !!ref && ref === state.drop && ref !== prev;
   if (prev && prev._tower && prev._tower !== state.hovered) setTowerTint(prev._tower, false);
   state.selected = ref || null; state.selectedDC = null; state.selectedCity = null;
   writeUrlState({ country: ref && !ref.isContinent ? ref.iso : null });
@@ -310,7 +277,7 @@ function select(ref, keepTab, switching){
     placeRing(null); setDCFocus(null); retarget(700, false);
     if (prev || state.selectedDC) sfx.close();
     if (view.autoPan && !switching){ view.tPanX = view.tPanY = 0; view.autoPan = false; if (view.restoreDist){ view.tDist = view.restoreDist; view.restoreDist = 0; } }
-    if (!keepTab){ document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "v-"+state.tab)); }
+    if (!keepTab){ document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "v-usage")); }
     if (!switching) syncSheet();                                                  // phones, simple view: the card was the sheet, so bring the globe and buttons back
     return;
   }
@@ -324,7 +291,7 @@ function select(ref, keepTab, switching){
   const Lmax = Math.max(L, ...cityTowers.map(ct => ct.n * ct.dims.h * (ct.cityOf === ref ? ref.growthCurve[state.year] : 0)));
   flyTo(ref, Math.max(brief ? 1.42 : 0, fitDistFor(ref.isContinent ? L : Lmax)), justDropped && isNarrow() ? Math.min(L, 0.04) : L);   // a drop on a phone: aim at the foot, where the figure lands                                  // whole tower in frame, its midpoint dead centre
   if (justDropped) landFigure(ref);
-  cardEl.innerHTML = brief ? briefHTML(ref) : state.voices ? voicesCardHTML(ref, state.voices) : cardHTML(ref);
+  cardEl.innerHTML = brief ? briefHTML(ref, justDropped) : state.voices ? voicesCardHTML(ref, state.voices, state.calm) : cardHTML(ref);
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "v-card"));
   document.querySelectorAll(`.row[data-iso="${ref.iso}"]`).forEach(el => el.classList.add("sel"));
   $("#content").scrollTop = 0;
@@ -332,10 +299,10 @@ function select(ref, keepTab, switching){
   syncSheet();
   $("#closeCard").onclick = () => select(null);
   const on = (id, fn) => { const b = $(id); if (b) b.onclick = fn; };
-  on("#backBtn", () => select(null)); on("#againBtn", () => dropMe());
+  on("#backBtn", () => select(null)); on("#usageBtn", () => setVoices(null)); on("#againBtn", () => dropMe());
   on("#moreBtn", () => { track("card-more"); state.more = true; figure.clear(); syncCalm(); select(ref); });
   on("#shareDropBtn", async e => { const b = e.currentTarget, home = DATA.countries.find(c => c.iso === MY_ISO); track("share-drop"); b.disabled = true; try { await shareDrop(ref, home && home !== ref ? home : topCountry() !== ref ? topCountry() : DATA.countries.find(c => c.iso === "ZA")); } finally { b.disabled = false; } });
-  const wireDC = () => { cardEl.querySelectorAll("[data-dc]").forEach(b => b.onclick = () => selectDC(DATA.datacentres.find(d => d.name === b.dataset.dc)));
+  const wireDC = () => { cardEl.querySelectorAll("[data-wish]").forEach(b => b.onclick = () => { track("voices-card"); setVoices(b.dataset.wish); }); cardEl.querySelectorAll("[data-dc]").forEach(b => b.onclick = () => selectDC(DATA.datacentres.find(d => d.name === b.dataset.dc)));
     cardEl.querySelectorAll("[data-city]").forEach(li => li.onclick = () => focusCity(ref, +li.dataset.city)); };
   wireDC();
   const wireShare = () => { const sb = $("#shareBtn"); if (sb) sb.onclick = async () => { track("share-country"); sb.disabled = true; try { await shareCountry(ref, state.voices); } finally { sb.disabled = false; } }; };
@@ -363,7 +330,7 @@ function selectDC(d){
   if (state.voices) setVoices(null, true);   // data-centre cards and routes belong to the usage view
   const hadSel = !!(state.selected || state.selectedDC);
   select(null, true, true); state.selectedDC = d; syncCard(); markSelected();
-  if (state.calm){ state.more = true; syncCalm(); }
+  if (state.look !== "centres"){ state.more = true; syncCalm(); }
   if (!hadSel) view.restoreDist = view.tDist;
   sfx.select();
   const c = DATA.countries.find(x => x.iso === d.iso), cname = c ? c.name : (EXTRA_COUNTRY[d.iso] || d.iso);
@@ -374,9 +341,7 @@ function selectDC(d){
   const col = hexCss(OPERATOR_COLOR[d.operator]);
   cardEl.innerHTML = `<div class="top"><div><div class="kicker" style="color:${col}"><i class="sw dc" style="background:${col};color:${col}"></i>${OPERATOR_LABEL[d.operator]} data centre</div><h2>${d.name}</h2><div class="cont">${d.city} · ${cname}</div></div><button class="x" id="closeCard" aria-label="Close">×</button></div>
     <ul class="facts"><li>${d.note}</li></ul>
-    ${c ? `<h3 class="sech">${c.name} at a glance</h3><div class="stats"><div class="stat"><div class="n">${c.usageIndex}</div><div class="l">usage index</div></div><div class="stat"><div class="n">${c.dcCount}</div><div class="l">data centres shown in-country</div></div><div class="stat"><div class="n">${Math.round(c.electricityAccess*100)}<small>%</small></div><div class="l">have electricity</div></div><div class="stat"><div class="n">$${c.dataCostPerGB.toFixed(2)}<small>/GB</small></div><div class="l">mobile data</div></div></div>
-    <h3 class="sech">What holds adoption back here</h3><ul class="facts bars">${c.barriers.map(f => `<li>${f}</li>`).join("")}</ul>` : `<p class="sub">${cname} is not one of the ${DATA.countries.length} countries in the usage data set.</p>`}
-    <div class="actions">${c ? `<button class="btn primary" id="toCountry">Open ${c.name}</button>` : ""}<button class="btn" id="backBtn">Back to list</button></div>`;
+    <div class="actions"><button class="btn" id="backBtn">Back to list</button></div>`;
   document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "v-card"));
   $("#content").scrollTop = 0;
   openSheet();
@@ -421,4 +386,4 @@ function drawPins(){
 }
 
 renderUsageList();
-export { openSheet, syncSheet, showTab, toggleTicker, searchEl, runSearch, tickCounters, cardHTML, select, focusCity, selectDC, togglePin, drawPins, setProviderFilter, setVoices, setExplore, dropMe };
+export { openSheet, syncSheet, showList, searchEl, runSearch, cardHTML, select, focusCity, selectDC, togglePin, drawPins, setProviderFilter, setVoices, setExplore, setLook, dropMe };

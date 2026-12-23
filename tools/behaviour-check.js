@@ -44,10 +44,7 @@ const OUT = process.argv[2] || "behaviour.json", BASE = process.argv[3];
   // 2) static panel contents
   snap.lists = {
     usageRows: (await txt("#usageList .row")).length, usageTop5: (await txt("#usageList .row")).slice(0, 5), usageSub: await one("#v-usage p.sub"),
-    accessMost: await txt("#accessMost .row"), accessLeast: await txt("#accessLeast .row"), formula: await one("#accessFormula"),
-    legendProviders: await txt("#lg-prov li"), legendOperators: await txt("#lg-op li"), keyTab: await txt("#v-key .keywrap li"),
-    spendList: await txt("#spendList li"), spendStack: await page.$$eval("#spendStack i", els => els.map(e => e.getAttribute("style"))),
-    hint: await one("#hint"), credit: await one("#credit"), tickerLabel: await one("#ticker .l"),
+    lookOptions: await page.$$eval("#look option", els => els.map(e => e.value)), credit: await one("#credit"),
   };
   await page.type("#search", "Lagos"); await frames(1);
   snap.search = { dcRows: await txt("#searchDC .row"), visibleCountries: await page.$$eval("#usageList .row", els => els.filter(e => e.style.display !== "none").map(e => e.dataset.iso)), bodySearching: await page.$eval("body", b => b.classList.contains("searching")) };
@@ -64,34 +61,32 @@ const OUT = process.argv[2] || "behaviour.json", BASE = process.argv[3];
     actions: await txt("#v-card .actions button"), selectedRows: await page.$$eval(".row.sel", els => els.map(e => e.dataset.iso)),
     panelClasses: await cls("#panel"), bodyClasses: await cls("body"),
   });
-  snap.za = await card();
+  snap.brief = { three: await txt("#v-card .three li"), actions: await txt("#v-card .actions button") };
+  await page.click("#moreBtn"); await frames(3);
+  snap.za = await card(); snap.za.three = await txt("#v-card .three li"); snap.za.arcs = (await page.$$("#arcLabels > *")).length;
   // pin, then unpin
   await page.click("#pinBtn"); await frames(1);
   snap.pin = { pinsShown: await page.$eval("#pins", e => e.classList.contains("show")), svgTexts: await txt("#pinsvg text"), pinBtn: await one("#pinBtn") };
   await page.click("#pinBtn"); await frames(1);
   snap.unpin = { pinsShown: await page.$eval("#pins", e => e.classList.contains("show")), pinBtn: await one("#pinBtn") };
 
-  // 4) tabs (clicking a tab closes the card first; the Key tab is display:none on desktop, so the click is dispatched)
-  snap.tabs = {};
-  for (const t of ["spend", "access", "key", "usage"]){ await page.$eval(`.tab[data-tab="${t}"]`, e => e.click()); await frames(1); snap.tabs[t] = { view: await activeView(), tab: await activeTab(), selectedRows: (await page.$$("#usageList .row.sel")).length }; }
+  // 4) sorting the list
+  await page.$eval("#closeCard", e => e.click()); await frames(1); snap.sorts = {};
+  for (const s of ["access", "least", "usage"]){ await page.select("#sortBy", s); await frames(1); snap.sorts[s] = { head: await one("#usageHead"), top3: (await txt("#usageList .row")).slice(0, 3) }; }
 
-  // 5) layers
-  const layer = async () => ({ keyClasses: await cls("#powerKey"), keyHTML: await page.$eval("#powerKey", e => e.innerHTML), segOn: await page.$$eval("#layerSeg button", els => els.filter(e => e.classList.contains("on")).map(e => e.dataset.layer)) });
-  snap.layers = {};
-  await page.click('#layerSeg button[data-layer="power"]'); await frames(1); snap.layers.power = await layer();
-  await page.click('#layerSeg button[data-layer="data"]'); await frames(1); snap.layers.data = await layer();
-  await page.click('#powerKey [data-mode="dataShare"]'); await frames(1); snap.layers.dataShare = await layer();
-  await page.click("#keyToggle"); await frames(1); snap.layers.collapsed = await cls("#powerKey");
-  await page.click("#keyToggle"); await frames(1);
-  await page.click('#layerSeg button[data-layer="none"]'); await frames(1); snap.layers.none = await layer();
-  // keyboard shortcuts for the same layers
-  await page.keyboard.press("p"); await frames(1); snap.layers.keyP = (await layer()).segOn;
-  await page.keyboard.press("p"); await page.keyboard.press("d"); await frames(1); snap.layers.keyD = (await layer()).segOn;
-  await page.keyboard.press("d"); await frames(1);
+  // 5) the "Colour by" menu
+  const look = async () => ({ value: await page.$eval("#look", e => e.value), keyClasses: await cls("#powerKey"), key: await one("#powerKey"), url: await page.evaluate(() => location.search), centres: await page.evaluate(() => import("/js/scene.js").then(S => S.dcMesh.visible)) });
+  snap.looks = {};
+  for (const l of ["models", "centres", "power", "data"]){ await page.select("#look", l); await frames(1); snap.looks[l] = await look(); }
+  await page.click('#powerKey [data-mode="dataShare"]'); await frames(1); snap.looks.dataShare = await look();
+  await page.click("#keyToggle"); await frames(1); snap.looks.collapsed = await cls("#powerKey"); await page.click("#keyToggle"); await frames(1);
+  await page.select("#look", "models"); await frames(1); await page.click('#powerKey li[data-prov="google"]'); await frames(1); snap.looks.filter = { head: await one("#usageHead"), bar: await one("#filterLabel") };
+  await page.select("#look", "models"); await frames(1); snap.looks.none = await look(); snap.looks.none.head = await one("#usageHead");
+  await page.evaluate(() => document.activeElement.blur()); await page.keyboard.press("p"); await frames(1); snap.looks.keyP = (await look()).value; await page.keyboard.press("p"); await frames(1);
 
-  // 6) continents toggle and back
-  await page.click("#contToggle"); await frames(2); snap.continents = { pressed: await page.$eval("#contToggle", e => e.getAttribute("aria-pressed")), on: await page.$eval("#contToggle", e => e.classList.contains("on")) };
-  await page.click("#contToggle"); await frames(2);
+  // 6) voices and back
+  await page.click('#modeSeg [data-view="voices"]'); await frames(2); snap.voices = { head: await one("#usageHead"), asks: await txt("#asks button"), body: await cls("body") };
+  await page.click('#modeSeg [data-view="usage"]'); await frames(2); snap.voicesOff = { head: await one("#usageHead"), body: await cls("body") };
 
   // 7) resetView after a selection: card closes, list view returns, globe flies to its home heading (compass settles at -58°)
   await page.click('#usageList .row[data-iso="ZA"]'); await frames(3);
@@ -101,11 +96,8 @@ const OUT = process.argv[2] || "behaviour.json", BASE = process.argv[3];
   for (; i < 400; i++){ await frames(1); compass = await page.$eval("#compass", e => e.style.transform); if (compass === "rotate(-58deg)") break; }
   snap.reset = { beforeView: beforeReset.view, afterView: await activeView(), selectedRows: (await page.$$(".row.sel")).length, compass, pinBtnGone: !(await page.$("#pinBtn")) };
 
-  // 8) counters run, sound toggle, ticker hide
-  snap.live = { promptsNonZero: (await one("#prompts")) !== "0", spendTotalFormat: /^\$[\d,.]+( [MB])?$/.test(await one("#spendTotal")) };
+  // 8) sound toggle
   await page.click("#soundToggle"); snap.sound = { pressedAfterClick: await page.$eval("#soundToggle", e => e.getAttribute("aria-pressed")) }; await page.click("#soundToggle");
-  snap.ticker = { hiddenByDefault: await page.$eval("body", b => b.classList.contains("noticker")) };
-  await page.click("#tickerShow"); snap.ticker.shownAfterToggle = !(await page.$eval("body", b => b.classList.contains("noticker"))); await page.click("#tickerHide");
 
   // 9) ?nointro
   await page.goto(srv.url + "/index.html?nointro&explore=1", { waitUntil: "load", timeout: 90000 }); await frames(3); await new Promise(r => setTimeout(r, 600));
@@ -116,9 +108,9 @@ const OUT = process.argv[2] || "behaviour.json", BASE = process.argv[3];
   fs.writeFileSync(OUT, JSON.stringify(snap, null, 1));
   const lines = [];
   lines.push(`intro renders: ${snap.intro.present && snap.intro.visible ? "ok" : "FAIL"} (“${snap.intro.h2}”, ${snap.intro.buttons.length} example buttons)`);
-  lines.push(`ZA card: ${snap.za.h2 === "South Africa" && snap.za.activeView === "v-card" ? "ok" : "FAIL"} · stats ${snap.za.stats.map(s => s[0]).join(" / ")}`);
-  lines.push(`tabs: ${Object.entries(snap.tabs).map(([k, v]) => k + "→" + v.view).join(", ")}`);
-  lines.push(`layers: power key ${snap.layers.power.keyClasses}, data ${snap.layers.data.segOn}, % of income mode ${snap.layers.dataShare.keyHTML.includes('data-mode="dataShare" class="on"') ? "on" : "FAIL"}, off ${snap.layers.none.keyClasses}`);
+  lines.push(`ZA card: ${snap.za.h2 === "South Africa" && snap.za.activeView === "v-card" ? "ok" : "FAIL"} · ${snap.za.three.join(" / ")}`);
+  lines.push(`sorts: ${Object.values(snap.sorts).map(s => s.head + " → " + s.top3[0]).join(", ")}`);
+  lines.push(`looks: ${Object.entries(snap.looks).map(([k, v]) => k + ":" + (v.value || v.head || v)).join(", ")} · centres only when asked: ${snap.looks.centres.centres && !snap.looks.none.centres ? "ok" : "FAIL"}`);
   lines.push(`resetView: ${snap.reset.afterView === "v-usage" && snap.reset.compass === "rotate(-58deg)" ? "ok" : "FAIL"} (card closed, compass ${snap.reset.compass} after ${i} frames)`);
   lines.push(`?nointro: ${snap.nointro.introRemoved && !snap.nointro.bodyHasIntroClass ? "ok" : "FAIL"}`);
   lines.push(`page errors: ${errors.length}`);

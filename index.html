@@ -30,41 +30,29 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
-<meta name="theme-color" content="#4f6a9f">
-<link rel="stylesheet" href="styles.css?v=20261222h">
+<meta name="theme-color" content="#0c1533">
+<link rel="stylesheet" href="styles.css?v=20261223f">
 </head>
-<body class="noticker">
+<body>
 <canvas id="scene"></canvas>
 <div id="placeholder" aria-hidden="true"><i></i></div>
 
 <div id="title">
   <h1>Who gets to <i>build</i> with AI?</h1>
   <p class="calm-line">Taller towers mean more AI use per person. Tap one, or get dropped into a random life somewhere in the world.</p>
-  <p class="full">AI usage, spending and infrastructure are concentrated in a handful of countries. Towers show usage per person. Colours show whose models.</p>
-  <div id="ticker"><span class="n" id="prompts">0</span><span class="l">AI prompts sent worldwide<br>since you arrived <span class="rate">(≈46,000 / second)</span></span><button id="tickerHide" title="Hide counter (T)" aria-label="Hide counter">×</button></div>
-  <button id="tickerShow" title="Show counter (T)">Show prompt counter</button>
-  <div id="home"><button class="btn primary" id="dropBtn">Drop me in</button><button class="btn" id="findBtn">Find a country</button><button class="btn" id="exploreBtn">Explore the data</button><button id="tourBtn">New here? See how it works</button></div>
+  <p class="full">Taller towers mean more AI use per person. Pick a country from the list, or change what the colours show.</p>
+  <div id="home"><button class="btn primary" id="dropBtn">Drop me in</button><button class="btn" id="voicesBtn">What people want from AI</button><div class="more"><button id="findBtn">Find a country</button><button id="exploreBtn">Explore the data</button><button id="tourBtn">How it works</button></div></div>
 </div>
 <div id="dropNote" role="status"><b>Who you are is luck. So is what AI costs you.</b><span>Dropping you into a random life somewhere in the world…</span></div>
-<div id="hint">drag to rotate · right-drag or shift-drag to move · scroll to zoom · click a tower or data centre</div>
 <footer id="credit">Built with love and concern · <a href="https://www.linkedin.com/in/tessa-verster/" target="_blank" rel="noopener">Tessa Verster</a></footer>
 
-<div id="legend">
-  <div><h4>Model provider</h4><ul id="lg-prov"></ul></div>
-  <div><h4>Data centre operator</h4><ul id="lg-op"></ul></div>
-</div>
-
-<div id="asks" role="group" aria-label="What people asked for"></div>
+<div id="asks" role="group" aria-label="What people want from AI"></div>
 
 <div id="controls">
-  <div class="seg" id="modeSeg" role="group" aria-label="What the towers show" title="Switch the towers between AI usage and what people asked for (V)">
-    <button data-view="usage" class="on" aria-pressed="true">Usage</button><button data-view="voices" aria-pressed="false">Voices</button>
+  <div class="seg" id="modeSeg" role="group" aria-label="What the towers show" title="Switch the towers between AI use and what people want from AI (V)">
+    <button data-view="usage" class="on" aria-pressed="true">AI use</button><button data-view="voices" aria-pressed="false">What people want</button>
   </div>
-  <button class="toggle" id="contToggle" aria-pressed="false"><span class="pill"></span><span class="long">Continents</span><span class="short">Cont.</span></button>
-  <div class="seg" id="layerSeg" role="group" aria-label="Map layer" title="Recolour the land: electricity (P) or data cost (D)">
-    <button data-layer="none" class="on">Map</button><button data-layer="power">Power</button><button data-layer="data"><span class="long">Data cost</span><span class="short">Data</span></button>
-  </div>
-  <button class="toggle" id="routesToggle" aria-pressed="true" title="Show the routes from a selected country to the data centres that serve it (R)"><span class="pill"></span><span class="long">Routes</span><span class="short">Routes</span></button>
+  <label id="lookRow">Colour by <select id="look"><option value="models">AI companies</option><option value="centres">data centres</option><option value="power">electricity</option><option value="data">mobile data cost</option></select></label>
   <button class="btn icon" id="soundToggle" aria-pressed="false" title="Sound (S)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="w1" d="M15.5 8.5a5 5 0 0 1 0 7"/><path class="w2" d="M18.5 5.5a9 9 0 0 1 0 13"/><path class="mute" d="m17 9 4 4m0-4-4 4"/></svg></button>
 </div>
 <nav id="nav" aria-label="View controls">
@@ -94,12 +82,7 @@
 
 <aside id="panel">
   <div class="head">
-    <div id="tabs">
-      <button class="tab active" data-tab="usage">Usage</button>
-      <button class="tab" data-tab="spend">Spend</button>
-      <button class="tab" data-tab="access">Access</button>
-      <button class="tab keytab" data-tab="key">Key</button>
-    </div>
+    <b id="panelTitle">Countries</b>
     <button id="collapse" title="Collapse panel" aria-label="Collapse panel">›</button>
   </div>
   <div class="searchbox"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="search" type="search" placeholder="Search a country or city  ( / )" autocomplete="off" spellcheck="false" aria-label="Search a country or city"></div>
@@ -107,28 +90,13 @@
     <section class="view active" id="v-usage">
       <h2 class="sec" id="usageHead">Usage per person</h2>
       <p class="sub" id="usageSub">Index of AI usage per capita, top country = 100. Click a row to fly there.</p>
+      <label id="sortRow">Sort by <select id="sortBy"><option value="usage">AI use</option><option value="access">best access</option><option value="least">worst access</option></select></label>
       <div class="filterbar" id="filterBar" hidden><span id="filterLabel"></span><button class="lnk" id="filterClear">Show all</button></div>
       <div id="voicesHead"></div>
       <ul class="rows" id="usageList"></ul>
       <h3 class="sech" id="searchDCHead" style="display:none">Data centres</h3>
       <ul class="rows" id="searchDC"></ul>
       <p class="sub" id="searchEmpty" style="display:none">No country or city matches that. Try a continent name, like “Africa”.</p>
-    </section>
-    <section class="view" id="v-key"><h2 class="sec">Key</h2><p class="sub">Tower colours show whose models people use. Glowing bricks are data centres, coloured by operator.</p><div class="keywrap"></div></section>
-    <section class="view" id="v-spend">
-      <h2 class="sec">Annual AI spend by continent</h2>
-      <p class="sub">Estimated enterprise and consumer spend on AI services, software and infrastructure, US$ billions per year.</p>
-      <div class="stack" id="spendStack"></div>
-      <ul class="klist" id="spendList"></ul>
-      <div class="bigcount"><div class="l">Spent since you opened this page</div><div class="n" id="spendTotal">$0</div></div>
-      <ul class="klist" id="spendLive"></ul>
-    </section>
-    <section class="view" id="v-access">
-      <h2 class="sec">Access gap</h2>
-      <p class="sub">Who is served, and who is not. A 0–100 score combining usage, local data centres, connectivity and affordability.</p>
-      <div class="split most"><h3>Most served</h3><ul class="rows" id="accessMost"></ul></div>
-      <div class="split least"><h3>Least served</h3><ul class="rows" id="accessLeast"></ul></div>
-      <div class="formula" id="accessFormula"></div>
     </section>
     <section class="view card" id="v-card"></section>
   </div>
@@ -137,7 +105,7 @@
     <svg id="pinsvg" viewBox="0 0 380 170" preserveAspectRatio="xMidYMax meet"></svg>
   </div>
   <div class="note voices-note">Self-selected Claude users, not a sample of the public. Source: <a href="https://www.anthropic.com/institute/your-thoughts-on-ai/analysis/" target="_blank" rel="noopener">The Anthropic Institute, Your thoughts on AI</a>, December 2026.</div>
-  <div class="note usage-note">Figures are illustrative estimates modelled from public sources, not live telemetry. Sources: World Bank, Cable.co.uk, Anthropic Economic Index.<span class="credit-sm"> Built with love and concern · <a href="https://www.linkedin.com/in/tessa-verster/" target="_blank" rel="noopener">Tessa Verster</a></span></div>
+  <div class="note usage-note">Illustrative figures, modelled from World Bank, Cable.co.uk and Anthropic Economic Index data.<span class="credit-sm"> Built with love and concern · <a href="https://www.linkedin.com/in/tessa-verster/" target="_blank" rel="noopener">Tessa Verster</a></span></div>
 </aside>
 
 <div id="arcLabels" aria-hidden="true"></div>

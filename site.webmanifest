@@ -4,8 +4,8 @@
   "description": "Who gets to build with AI? A brick globe of AI access: every tower is a country, its height how much people there build with AI, its colours whose models they use.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#4f6a9f",
-  "theme_color": "#4f6a9f",
+  "background_color": "#0c1533",
+  "theme_color": "#0c1533",
   "icons": [
     { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml" },
     { "src": "apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },

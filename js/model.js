@@ -19,9 +19,6 @@ countries.forEach(normalise);
 export const isEstimated = (c, field) => !!(c.provenance && c.provenance[field] && c.provenance[field].estimated);
 export const DATA = { countries, datacentres, continents };
 
-/* Global rate for the "prompts since you arrived" ticker (prompts per second, all providers). */
-export const PROMPTS_PER_SECOND = 46000;
-
 export const CONTINENTS = ["North America","Europe","Asia","Oceania","South America","Africa"];
 export const CONTINENT_CENTROID = {"Africa":[2,20],"Asia":[38,92],"Europe":[52,14],"North America":[42,-100],"South America":[-12,-58],"Oceania":[-26,138]};
 export const YEARS = [2022,2023,2024,2025,2026];

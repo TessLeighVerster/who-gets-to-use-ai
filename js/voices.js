@@ -30,6 +30,12 @@ CONTINENTS.forEach(k => {
 });
 const pct = (count, n) => 100 * count / n;
 export const askShare = (ref, key) => { const v = ref.voices, a = askOf(key); return v && a && v.anthropic[a.i] != null ? pct(v.anthropic[a.i], v.n) : null; };   // null in the data = the study withheld the count (under 15 people): never show it as 0%
+/* one row for the ordinary country card: the most common of the four requests there. It opens the Voices card. */
+export function voiceRowHTML(r){
+  if (!r.voices) return "";
+  const a = ASKS.filter(x => askShare(r, x.key) != null).sort((x, y) => askShare(r, y.key) - askShare(r, x.key))[0]; if (!a) return "";
+  return `<li class="wish"><button data-wish="${a.key}"><b>${Math.round(askShare(r, a.key))}%</b><span>of Claude users interviewed here ${a.did}<small>See what people want ›</small></span></button></li>`;
+}
 const topOf = (v, q) => { const p = v[q]; if (!p) return null; const m = Math.max(...p); return { names: VOICE_ANSWERS[q].names.filter((_, i) => p[i] === m), share: pct(m, v.n) }; };
 
 /* Africa = the study's two African regions added together */
@@ -41,9 +47,10 @@ export function voicesHeadHTML(key){
   const a = askOf(key), col = hexCss(a.color);
   return `<p class="vline">${a.line}</p><ul class="vbars">${COMPARE.map(([name, r], i) => bar(name, pct(r.anthropic[a.i], r.n), i ? "rgba(var(--ink2),.42)" : col, !i)).join("")}</ul>`;
 }
-export function voicesCardHTML(r, key){
+export function voicesCardHTML(r, key, calm){
+  const back = calm ? `<button class="btn" id="usageBtn">Back to AI use</button>` : `<button class="btn" id="backBtn">Back to list</button>`;
   const v = r.voices, head = sub => `<div class="top"><div><h2>${r.name}</h2><div class="cont">${sub}</div></div><button class="x" id="closeCard" aria-label="Close">×</button></div>`;
-  if (!v) return head("Voices") + `<p class="sub">The study did not publish a breakdown for ${r.name}, so there is no tower here.</p><div class="actions"><button class="btn" id="backBtn">Back to list</button></div>`;
+  if (!v) return head("Voices") + `<p class="sub">The study did not publish a breakdown for ${r.name}, so there is no tower here.</p><div class="actions">${back}</div>`;
   const a = askOf(key), hope = topOf(v, "change"), keep = topOf(v, "keep_what"), names = VOICE_ANSWERS.anthropic.names, world = pct(VOICE_REGIONS["All interviews"].anthropic[a.i], VOICE_REGIONS["All interviews"].n);
   const rows = names.map((name, i) => ({ name, i, share: v.anthropic[i] == null ? null : pct(v.anthropic[i], v.n), ask: ASKS.find(x => x.i === i) })).sort((x, y) => y.share - x.share);
   return head(`${fmtInt(v.n)} Claude users interviewed${v.pooled ? ` · ${v.pooled} countries` : ""}`) +
@@ -52,7 +59,7 @@ export function voicesCardHTML(r, key){
     <div class="stats">${hope ? `<div class="stat"><div class="l">Top thing to change with AI</div><div class="vt">${hope.names.join(" / ")}</div><div class="l">${Math.round(hope.share)}% said so</div></div>` : ""}${keep ? `<div class="stat"><div class="l">Top thing AI should leave alone</div><div class="vt">${keep.names.join(" / ")}</div><div class="l">${Math.round(keep.share)}% said so</div></div>` : ""}</div>
     ${v.n < 500 ? `<p class="tiny">Only ${fmtInt(v.n)} interviews here, so treat small differences with care.</p>` : ""}
     <p class="tiny">People could give several answers, so the shares do not add up to 100%. <a href="${VOICES_SOURCE.explore}" target="_blank" rel="noopener">Read the public interviews</a></p>
-    <div class="actions">${v.pooled ? "" : `<button class="btn primary" id="shareBtn">Share this card</button>`}<button class="btn" id="backBtn">Back to list</button></div>`;
+    <div class="actions">${v.pooled ? "" : `<button class="btn primary" id="shareBtn">Share this card</button>`}${back}</div>`;
 }
 /* the share image: this country's share beside everyone's */
 export function voicesCardModel(c, key){

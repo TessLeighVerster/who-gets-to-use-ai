@@ -11,7 +11,7 @@ import { writeUrlState } from "./urlState.js";
 import { track } from "./analytics.js";
 import { createArcs } from "./arcs.js";
 import { createFigure } from "./figure.js";
-import { select, setExplore, selectDC, focusCity, syncSheet, searchEl, toggleTicker, setVoices } from "./panel.js";
+import { select, setExplore, setLook, selectDC, focusCity, syncSheet, searchEl, setVoices } from "./panel.js";
 import { ASKS, askOf, askShare, VOICE_FULL } from "./voices.js";
 
 /* Land mask: 180 columns × 90 rows, 2° cells. Row 0 is lat +90..+88, column 0 is lon -180..-178.
@@ -123,8 +123,8 @@ const isLand = (lat, lon) => {
 const canvas = $("#scene");
 const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:false, powerPreference:"high-performance"});
 renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, window.matchMedia("(max-width:900px)").matches ? 1.5 : 2));   // lighter on phones
-const STARS = false;   // the star field and shooting stars belong to the earlier night-sky look
-renderer.setClearColor(0x4f6a9f, 1);   // cobalt: the same blue as --bg and the welcome picture
+const STARS = true;    // a quiet star field behind the globe
+renderer.setClearColor(0x0c1533, 1);   // deep space blue, the same as --bg
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 50);
@@ -180,10 +180,10 @@ const discTex = canvasTexture(64, (g, s) => { const grd = g.createRadialGradient
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     const m = new THREE.Points(g, new THREE.PointsMaterial({color, size, sizeAttenuation:true, map, transparent:true, opacity, depthWrite:false})); m.frustumCulled = false; m.renderOrder = -1; return m;
   };
-  if (STARS) scene.add(field(3200, 0, 0.2, 0.5, 0xdfe4ee));           // dust: many tiny faint stars
-  if (STARS) scene.add(field(3000, 0, 0.32, 0.8, 0xe8ecf4));          // stars
-  if (STARS) scene.add(field(650, 0, 0.7, 0.85, 0xffffff));            // larger, brighter ones
-  if (STARS) scene.add(field(110, 0, 2.2, 0.85, 0xffffff, sparkTex));  // sparse four-point sparkles
+  if (STARS) scene.add(field(2200, 0, 0.22, 0.6, 0xdfe4ee));           // dust: many tiny faint stars
+  if (STARS) scene.add(field(1500, 0, 0.34, 0.85, 0xe8ecf4));          // stars
+  if (STARS) scene.add(field(260, 0, 0.62, 0.95, 0xffffff));            // larger, brighter ones
+  if (STARS) scene.add(field(45, 0, 1.7, 0.6, 0xffffff, sparkTex));  // sparse four-point sparkles
   if (STARS) scene.add(field(5000, 0.16, 0.22, 0.09, 0xcfd6e6));       // the band: many faint, slightly larger points along a tilted great circle
   if (STARS) scene.add(field(900, 0.07, 0.10, 0.3, 0xe8e4d8));         // brighter core of the band
 }
@@ -237,8 +237,8 @@ function fireShootingStar(now){
 }
 function stepSky(now){ if (shooting.off){ shooting.pool.forEach(s => { s.m.visible = false; }); return; }
   if (reduceMotion || document.hidden) return;
-  if (!shooting.next) shooting.next = now + 1500 + Math.random() * 4000;
-  if (now >= shooting.next){ fireShootingStar(now); shooting.next = now + 2500 + Math.random() * 6500; }
+  if (!shooting.next) shooting.next = now + 6000 + Math.random() * 8000;
+  if (now >= shooting.next){ fireShootingStar(now); shooting.next = now + 12000 + Math.random() * 16000; }
   let any = false;
   for (const s of shooting.pool){
     if (!s.m.visible) continue;
@@ -262,7 +262,13 @@ const rim = new THREE.Mesh(new THREE.SphereGeometry(R*1.001, 96, 64), new THREE.
   vertexShader:`varying vec3 vN; varying vec3 vV; void main(){ vN=normalize(normalMatrix*normal); vec4 mv=modelViewMatrix*vec4(position,1.0); vV=normalize(-mv.xyz); gl_Position=projectionMatrix*mv; }`,
   fragmentShader:`uniform vec3 c; varying vec3 vN; varying vec3 vV; void main(){ float f=pow(1.0-max(dot(vN,vV),0.0),4.0); gl_FragColor=vec4(c*f*0.35,f*0.35); }`
 }));
-/* flat poster look: no rim glow, no stars */ rim.visible = false; world.add(rim);
+rim.visible = false; world.add(rim);
+/* a thin blue halo of air around the globe, so its dark side stays clear of the dark sky */
+const AIR = 1.13, air = new THREE.Mesh(new THREE.SphereGeometry(R*AIR, 96, 64), new THREE.ShaderMaterial({
+  transparent:true, depthWrite:false, side:THREE.BackSide, blending:THREE.AdditiveBlending, uniforms:{ c:{value:new THREE.Vector3(.42,.56,.86)}, e:{value:Math.sqrt(1 - 1/(AIR*AIR))} },
+  vertexShader:`varying vec3 vN; varying vec3 vV; void main(){ vN=normalize(normalMatrix*normal); vec4 mv=modelViewMatrix*vec4(position,1.0); vV=normalize(-mv.xyz); gl_Position=projectionMatrix*mv; }`,
+  fragmentShader:`uniform vec3 c; uniform float e; varying vec3 vN; varying vec3 vV; void main(){ float d=clamp(-dot(vN,vV)/e,0.0,1.0); gl_FragColor=vec4(c, pow(d,3.0)*0.26); }`
+})); air.raycast = () => {}; world.add(air);
 function setQuality(tier){
   quality.tier = tier;
   const hi = tier === "high";
@@ -341,8 +347,6 @@ function setLayer(name, quiet){
   if (name !== "none" && name !== state.layer) track("layer-" + name);
   state.layer = name; writeUrlState({ layer: name });
   landDots.userData.applySkin(name === "none" ? "plain" : name);
-  const group = name === "dataShare" ? "data" : name;
-  document.querySelectorAll("#layerSeg button").forEach(b => b.classList.toggle("on", b.dataset.layer === group));
   const key = $("#powerKey"); key.classList.toggle("show", name !== "none");
   if (name !== "none"){
     const L = LAYERS[name];
@@ -357,7 +361,6 @@ function setLayer(name, quiet){
   }
   if (!quiet) sfx.toggle();
 }
-const setPowerMap = on => setLayer(on ? "power" : "none");
 
 /* data centres: instanced small bricks in a slightly more saturated, slightly emissive version of the operator colour
    (emissive comes from the instance colour, at most 0.3). No halos, no point lights. */
@@ -526,10 +529,10 @@ function writeTower(t){
 const focus = { set:null, f:0, target:0, applied:undefined };   // f: 0 = nothing dimmed, 1 = others dimmed
 const FOCUS_DIM = 0.28;                                          // brightness multiplier for everything outside the focus
 function setFocus(list){ focus.set = list && list.length ? new Set(list) : null; focus.target = focus.set ? 1 : 0; }
-const CALM = 0xd4694a;   // the simple view shows height only, so every tower is one colour
+const CITY_CALM = 0xf4f0e6, CALM = 0xd4694a;   // the simple view shows height only, so every tower is one colour
 /* simple view on or off, or a card expanded: repaint the towers and show the data centres only when they are explained */
 function syncCalm(){
-  dcMesh.visible = dcStuds.visible = !state.calm || state.more;
+  dcMesh.visible = dcStuds.visible = state.look === "centres" || state.more;
   for (const t of towers) paintTower(t);
   bricks.instanceColor.needsUpdate = studs.instanceColor.needsUpdate = true;
 }
@@ -543,7 +546,7 @@ function paintTower(t){
   const inFocus = !focus.set || focus.set.has(t), mul = inFocus ? 1 : lerp(1, FOCUS_DIM, focus.f);
   const hoverTint = t.hover && !(state.selected && state.selected._tower === t) ? 0.28 : 0;
   const N = t.isCity ? t.n : t.cap, last = t.colors[t.colors.length-1] ?? 0x9a948a;
-  for (let k=0;k<N;k++){ const i=t.brickStart+k; _c.setHex(state.calm && !t.isCity ? CALM : t.colors[k] ?? last).offsetHSL(0, t.jitHSL[k*2+1], t.jitHSL[k*2]); if (hoverTint) _c.lerp(_white, hoverTint); if (mul < 1) _c.lerp(_dimTo, Math.min(1, (1-mul)*1.2)); bricks.setColorAt(i,_c); for (let j=0;j<4;j++) studs.setColorAt(i*4+j,_c); }
+  for (let k=0;k<N;k++){ const i=t.brickStart+k; _c.setHex(state.look !== "models" && !state.voices ? (t.isCity ? CITY_CALM : CALM) : t.colors[k] ?? last).offsetHSL(0, t.jitHSL[k*2+1], t.jitHSL[k*2]); if (hoverTint) _c.lerp(_white, hoverTint); if (mul < 1) _c.lerp(_dimTo, Math.min(1, (1-mul)*1.2)); bricks.setColorAt(i,_c); for (let j=0;j<4;j++) studs.setColorAt(i*4+j,_c); }
 }
 /* Land dots react to a selection: a ripple leaves the chosen country, the dots it reaches break formation, swirl past each other and
    settle back where they were, while dots far from it fade towards the plate. All in the vertex shader (12,000 dots, no per-frame matrix
@@ -647,16 +650,8 @@ function projectLocal(v){   // world-local point → page pixels, and whether it
 }
 let _panelRect = null;
 const arcsCtl = createArcs({ world, contact, contactBase: towers.length, contactSpare: CONTACT_EXTRA, isPhone: () => isNarrow(), lowTier: () => quality.tier === "low", project: projectLocal });
-function clearArcs(){ lastPairs = null; arcsCtl.clear(); }
-let routesOn = true;   // on by default on every visit; the toggle (R) is not remembered
-let lastPairs = null, lastCaption = null;
-function showArcs(pairs, caption){ lastPairs = pairs; lastCaption = caption; if (routesOn) arcsCtl.show(pairs, caption); else arcsCtl.clear(); }   // pairs: [{from:Vector3, to:Vector3, color, dc, label}]
-function setRoutes(on){
-  routesOn = !!on;
-  const b = $("#routesToggle"); if (b){ b.classList.toggle("on", routesOn); b.setAttribute("aria-pressed", routesOn); }
-  if (routesOn && lastPairs && (state.selected || state.selectedDC)) arcsCtl.show(lastPairs, lastCaption); else arcsCtl.clear();
-}
-const routesBtn = $("#routesToggle"); if (routesBtn){ routesBtn.classList.toggle("on", routesOn); routesBtn.setAttribute("aria-pressed", routesOn); routesBtn.addEventListener("click", () => { setRoutes(!routesOn); sfx.toggle(); }); }
+function clearArcs(){ arcsCtl.clear(); }
+function showArcs(pairs, caption){ arcsCtl.show(pairs, caption); }   // pairs: [{from:Vector3, to:Vector3, color, dc, label}]
 function stepArcs(now){ if (arcsCtl.count){ const p = $("#panel"); _panelRect = p && !document.body.classList.contains("intro") ? p.getBoundingClientRect() : null; } arcsCtl.step(now); }
 const arcCount = () => arcsCtl.count;
 
@@ -997,14 +992,12 @@ window.addEventListener("keydown", e => {
   const step = 6*deg, ps = 40;
   if (e.key === "Escape"){ select(null); }
   else if (e.key === "/"){ if (state.calm) setExplore(true); searchEl.focus(); searchEl.select(); }
-  else if (state.calm && /^[tpdvr]$/i.test(e.key)) return;                      // these switch things that are only on screen in the full view
-  else if (e.key === "t" || e.key === "T"){ toggleTicker(); }
+  else if (state.calm && /^[pd]$/i.test(e.key)) return;                      // these switch things that are only on screen in the full view
   else if (e.key === "u" || e.key === "U"){ eggs.launch(); }
-  else if (e.key === "p" || e.key === "P"){ setLayer(state.layer === "power" ? "none" : "power"); }
-  else if (e.key === "d" || e.key === "D"){ setLayer(state.layer === "data" || state.layer === "dataShare" ? "none" : "data"); }
+  else if (e.key === "p" || e.key === "P"){ setLook(state.look === "power" ? "models" : "power"); }
+  else if (e.key === "d" || e.key === "D"){ setLook(state.look === "data" ? "models" : "data"); }
   else if (e.key === "v" || e.key === "V"){ setVoices(state.voices ? null : "access"); }
   else if (e.key === "s" || e.key === "S"){ sfx.set(!sfx.on); if (sfx.on) sfx.pin(); }
-  else if (e.key === "r" || e.key === "R"){ setRoutes(!routesOn); }
   else if (e.shiftKey && e.key.startsWith("Arrow")){ panBy(e.key==="ArrowLeft"?-ps:e.key==="ArrowRight"?ps:0, e.key==="ArrowUp"?-ps:e.key==="ArrowDown"?ps:0); touchUI(); }
   else if (e.key === "ArrowLeft"){ view.tYaw -= step; touchUI(); }
   else if (e.key === "ArrowRight"){ view.tYaw += step; touchUI(); }
@@ -1066,16 +1059,7 @@ function stepHover(now){
 }
 
 
-/* controls: continents toggle, time slider, reset */
-function setMode(mode){
-  if (state.mode === mode) return;
-  sfx.toggle();
-  state.mode = mode; select(null);
-  $("#contToggle").classList.toggle("on", mode==="continents"); $("#contToggle").setAttribute("aria-pressed", mode==="continents");
-  setHover(null); retarget(900, true);
-}
-$("#contToggle").addEventListener("click", () => setMode(state.mode === "continents" ? "countries" : "continents"));
-document.querySelectorAll("#layerSeg button").forEach(b => b.addEventListener("click", () => setLayer(b.dataset.layer === "data" && state.layer === "dataShare" ? "dataShare" : b.dataset.layer)));
+/* controls */
 $("#soundToggle").addEventListener("click", () => { sfx.set(!sfx.on); if (sfx.on) sfx.pin(); });
 /* the year slider was removed; the data still carries growthCurve, and state.year stays at 4 (today) */
 function resetView(){ select(null); view.tPanX = view.tPanY = 0; view.autoPan = false; view.tDist = view.maxDist; view.tPitch = 12*deg; let d = 58*deg - view.tYaw; d = Math.atan2(Math.sin(d),Math.cos(d)); view.tYaw += d; view.flying = true; view.lastInteract = performance.now(); }
@@ -1195,11 +1179,11 @@ function updateCompass(){ const a = Math.round(-view.yaw/deg); if (a !== compass
 export {
   renderer, scene, camera, world, canvas,
   R, MAX_BRICKS, DC_BRICK, CITY_BRICK, CITY_SLOTS,
-  LAYERS, setLayer, setPowerMap, landDots, dcMesh,
+  LAYERS, setLayer, landDots, dcMesh,
   towers, cityTowers, bricks, studs, brickColors, targetBricks, animateTower, stepTowers, stepFocus, setFocus, setTowerTint, focus, retarget, setVoiceTowers, stepLand, stepOffset, syncCalm, landFigure, figure,
   cityObjects, showCities, clearArcs, showArcs, stepArcs, stepSky, fireShootingStar, shooting, ring, placeRing, placeRingAt,
   applyView, panBy, zoomAt, isNarrow, panelWidth, measureCanvas, resize, fitDistFor, flyTo,
   toScreen, castAt, hitTest, endPointer, dragging, lastPointerType, markSelected, stepHover, showTip, setHover,
-  setMode, resetView, eggs, updateCompass, setDCFocus, setRoutes,
+  resetView, eggs, updateCompass, setDCFocus,
   quality, setQuality, contact, BRICKS_PER_INDEX_POINT, noiseTex, studTex, discTex, arcCount
 };

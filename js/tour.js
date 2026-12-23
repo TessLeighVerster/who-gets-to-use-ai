@@ -20,7 +20,7 @@ const STEPS = [
   { title: `${cap(placeName(top))} is the tallest`, text: `It uses the most AI per person, so it scores 100. Every other country is measured against it. ${cap(placeName(other))} scores ${num(other.usageIndex)}.`, open: top, tower: true },
   { title: "Three facts each", text: `This is ${placeName(home)}. What a $20 AI plan costs, who is online, and how much AI people use. “est.” marks our own estimates.`, open: home, target: "#v-card .three" },
   { title: "Be someone else", text: "Drop me in makes you a random person alive today. Big countries come up more often, just like in real life. Share where you land.", open: null, target: "#dropBtn" },
-  { title: "Curious for more?", text: "Data centres, electricity, data prices and what people want from AI are all in here. You can skip it and still get the point.", open: null, target: "#exploreBtn" }
+  { title: "What people want", text: "Anthropic asked 490,074 Claude users what it should do next. See which countries asked for better access, and which asked for safer AI.", open: null, target: "#voicesBtn" }
 ];
 let el = null, at = 0, back = null;
 function build(){
